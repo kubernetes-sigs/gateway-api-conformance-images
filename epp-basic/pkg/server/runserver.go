@@ -33,12 +33,12 @@ import (
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/manager"
 
-	"sigs.k8s.io/gateway-api-inference-extension/internal/runnable"
-	tlsutil "sigs.k8s.io/gateway-api-inference-extension/internal/tls"
-	"sigs.k8s.io/gateway-api-inference-extension/pkg/common"
-	"sigs.k8s.io/gateway-api-inference-extension/pkg/lwepp/controller"
-	"sigs.k8s.io/gateway-api-inference-extension/pkg/lwepp/datastore"
-	"sigs.k8s.io/gateway-api-inference-extension/pkg/lwepp/handlers"
+	"sigs.k8s.io/gateway-api-conformance-images/epp-basic/internal/runnable"
+	tlsutil "sigs.k8s.io/gateway-api-conformance-images/epp-basic/internal/tls"
+	"sigs.k8s.io/gateway-api-conformance-images/epp-basic/pkg/common"
+	"sigs.k8s.io/gateway-api-conformance-images/epp-basic/pkg/controller"
+	"sigs.k8s.io/gateway-api-conformance-images/epp-basic/pkg/datastore"
+	"sigs.k8s.io/gateway-api-conformance-images/epp-basic/pkg/handlers"
 )
 
 // ExtProcServerRunner provides methods to manage an external process server.

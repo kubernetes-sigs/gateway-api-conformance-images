@@ -18,6 +18,7 @@ package handlers
 
 import (
 	"context"
+	"errors"
 	"io"
 	"net"
 	"sync/atomic"
@@ -30,9 +31,9 @@ import (
 	"google.golang.org/protobuf/types/known/structpb"
 	"sigs.k8s.io/controller-runtime/pkg/log"
 
-	"sigs.k8s.io/gateway-api-inference-extension/pkg/common/envoy"
-	"sigs.k8s.io/gateway-api-inference-extension/pkg/lwepp/datastore"
-	"sigs.k8s.io/gateway-api-inference-extension/pkg/lwepp/metadata"
+	"sigs.k8s.io/gateway-api-conformance-images/epp-basic/pkg/common/envoy"
+	"sigs.k8s.io/gateway-api-conformance-images/epp-basic/pkg/datastore"
+	"sigs.k8s.io/gateway-api-conformance-images/epp-basic/pkg/metadata"
 )
 
 // Datastore defines the interface required by the server.
@@ -84,16 +85,16 @@ type EndpointPicker interface {
 
 // RoundRobinPicker implements a basic round-robin endpoint selection strategy.
 type RoundRobinPicker struct {
-	rrIndex uint64
+	rrIndex atomic.Uint64
 }
 
 // Pick selects an endpoint based on round-robin ordering.
-func (p *RoundRobinPicker) Pick(ctx context.Context, req *PickRequest, endpoints []*datastore.Endpoint) (*PickResult, error) {
+func (p *RoundRobinPicker) Pick(_ context.Context, _ *PickRequest, endpoints []*datastore.Endpoint) (*PickResult, error) {
 	if len(endpoints) == 0 {
 		return nil, status.Errorf(codes.Unavailable, "no endpoints available")
 	}
 
-	index := atomic.AddUint64(&p.rrIndex, 1)
+	index := p.rrIndex.Add(1)
 	selectedPod := endpoints[index%uint64(len(endpoints))]
 
 	return &PickResult{
@@ -144,14 +145,14 @@ func (s *StreamingServer) Process(srv extProcPb.ExternalProcessor_ProcessServer)
 		}
 
 		req, recvErr := srv.Recv()
-		if recvErr == io.EOF || status.Code(recvErr) == codes.Canceled {
+		if errors.Is(recvErr, io.EOF) || status.Code(recvErr) == codes.Canceled {
 			return nil
 		}
 		if recvErr != nil {
 			return status.Errorf(codes.Unknown, "cannot receive stream request: %v", recvErr)
 		}
 
-		switch v := req.Request.(type) {
+		switch v := req.GetRequest().(type) {
 		case *extProcPb.ProcessingRequest_RequestHeaders:
 			logger.Info("Received request headers")
 			err = s.handleRequestHeaders(ctx, reqCtx, req, v)
@@ -169,7 +170,7 @@ func (s *StreamingServer) Process(srv extProcPb.ExternalProcessor_ProcessServer)
 			}
 
 			var resp *extProcPb.ProcessingResponse
-			if v.RequestHeaders.EndOfStream {
+			if v.RequestHeaders.GetEndOfStream() {
 				err = s.pickEndpoint(ctx, reqCtx, nil)
 				if status.Code(err) == codes.Unavailable {
 					return sendUnavailable(ctx, srv, err)
@@ -218,30 +219,30 @@ func (s *StreamingServer) Process(srv extProcPb.ExternalProcessor_ProcessServer)
 			}
 
 			if resp != nil {
-				if err := srv.Send(resp); err != nil {
-					return status.Errorf(codes.Unknown, "failed to send response back to Envoy: %v", err)
+				if sendErr := srv.Send(resp); sendErr != nil {
+					return status.Errorf(codes.Unknown, "failed to send response back to Envoy: %v", sendErr)
 				}
 			}
 
 		case *extProcPb.ProcessingRequest_RequestBody:
-			logger.V(1).Info("Received request body", "endOfStream", v.RequestBody.EndOfStream)
-			if len(body)+len(v.RequestBody.Body) > maxRequestBodySize {
+			logger.V(1).Info("Received request body", "endOfStream", v.RequestBody.GetEndOfStream())
+			if len(body)+len(v.RequestBody.GetBody()) > maxRequestBodySize {
 				logger.Error(nil, "Request body size limit exceeded", "limit", maxRequestBodySize, "currentSize", len(body))
 				return status.Errorf(codes.ResourceExhausted, "request body size limit of %d bytes exceeded", maxRequestBodySize)
 			}
-			body = append(body, v.RequestBody.Body...)
-			pendingBody = append(pendingBody, v.RequestBody.Body...)
+			body = append(body, v.RequestBody.GetBody()...)
+			pendingBody = append(pendingBody, v.RequestBody.GetBody()...)
 
 			// Envoy treats a request body response that arrives before the response to the
 			// request headers as out of order, marks it spurious and tears the stream down.
 			// The endpoint can only be picked once the whole body has arrived, so while the
 			// headers response is still deferred the body chunks are held back and flushed
 			// after it has been sent.
-			if headersDeferred && !v.RequestBody.EndOfStream {
+			if headersDeferred && !v.RequestBody.GetEndOfStream() {
 				continue
 			}
 
-			if v.RequestBody.EndOfStream {
+			if v.RequestBody.GetEndOfStream() {
 				err = s.pickEndpoint(ctx, reqCtx, body)
 				if status.Code(err) == codes.Unavailable {
 					return sendUnavailable(ctx, srv, err)
@@ -287,14 +288,14 @@ func (s *StreamingServer) Process(srv extProcPb.ExternalProcessor_ProcessServer)
 							},
 						},
 					}
-					if err := srv.Send(headerResp); err != nil {
-						return status.Errorf(codes.Unknown, "failed to send deferred headers response back to Envoy: %v", err)
+					if sendErr := srv.Send(headerResp); sendErr != nil {
+						return status.Errorf(codes.Unknown, "failed to send deferred headers response back to Envoy: %v", sendErr)
 					}
 					headersDeferred = false
 				}
 			}
 
-			for _, commonResp := range envoy.BuildChunkedBodyResponses(pendingBody, v.RequestBody.EndOfStream) {
+			for _, commonResp := range envoy.BuildChunkedBodyResponses(pendingBody, v.RequestBody.GetEndOfStream()) {
 				resp := &extProcPb.ProcessingResponse{
 					Response: &extProcPb.ProcessingResponse_RequestBody{
 						RequestBody: &extProcPb.BodyResponse{
@@ -303,8 +304,8 @@ func (s *StreamingServer) Process(srv extProcPb.ExternalProcessor_ProcessServer)
 					},
 				}
 
-				if err := srv.Send(resp); err != nil {
-					return status.Errorf(codes.Unknown, "failed to send body response back to Envoy: %v", err)
+				if sendErr := srv.Send(resp); sendErr != nil {
+					return status.Errorf(codes.Unknown, "failed to send body response back to Envoy: %v", sendErr)
 				}
 			}
 			pendingBody = nil
@@ -312,13 +313,13 @@ func (s *StreamingServer) Process(srv extProcPb.ExternalProcessor_ProcessServer)
 		case *extProcPb.ProcessingRequest_ResponseHeaders:
 			logger.Info("Received response headers")
 			resp := s.handleResponseHeaders(ctx, req, v)
-			if err := srv.Send(resp); err != nil {
-				return status.Errorf(codes.Unknown, "failed to send response back to Envoy: %v", err)
+			if sendErr := srv.Send(resp); sendErr != nil {
+				return status.Errorf(codes.Unknown, "failed to send response back to Envoy: %v", sendErr)
 			}
 
 		case *extProcPb.ProcessingRequest_ResponseBody:
-			logger.V(1).Info("Received response body", "endOfStream", v.ResponseBody.EndOfStream)
-			for _, commonResp := range envoy.BuildChunkedBodyResponses(v.ResponseBody.Body, v.ResponseBody.EndOfStream) {
+			logger.V(1).Info("Received response body", "endOfStream", v.ResponseBody.GetEndOfStream())
+			for _, commonResp := range envoy.BuildChunkedBodyResponses(v.ResponseBody.GetBody(), v.ResponseBody.GetEndOfStream()) {
 				resp := &extProcPb.ProcessingResponse{
 					Response: &extProcPb.ProcessingResponse_ResponseBody{
 						ResponseBody: &extProcPb.BodyResponse{
@@ -327,8 +328,8 @@ func (s *StreamingServer) Process(srv extProcPb.ExternalProcessor_ProcessServer)
 					},
 				}
 
-				if err := srv.Send(resp); err != nil {
-					return status.Errorf(codes.Unknown, "failed to send response body back to Envoy: %v", err)
+				if sendErr := srv.Send(resp); sendErr != nil {
+					return status.Errorf(codes.Unknown, "failed to send response body back to Envoy: %v", sendErr)
 				}
 			}
 

@@ -61,9 +61,13 @@ verify:
 generate:
 	hack/update-protos.sh
 
-# Run go test against code
+# Run go test across all Go modules (go test ./... stops at go.mod boundaries).
+.PHONY: test
 test:
-	go test -race -cover ./...
+	@set -e; \
+	for mod in $$(find . -name "go.mod" -not -path "./.git/*" -not -path "./cache/*" -exec dirname {} \; | sort); do \
+		(cd "$$mod" && go test -race -cover ./...); \
+	done
 
 # Verify if support Docker Buildx.
 .PHONY: image.buildx.verify

@@ -3,6 +3,7 @@ updates:
   - package-ecosystem: "gomod"
     directories:
     - "/"
+    - "/epp-basic"
     schedule:
       interval: "weekly"
     labels:

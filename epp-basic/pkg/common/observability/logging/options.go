@@ -18,6 +18,7 @@ package logging
 
 import (
 	"flag"
+	"math"
 
 	"github.com/spf13/pflag"
 	uberzap "go.uber.org/zap"
@@ -29,8 +30,8 @@ const (
 	ZapLogLevelFlagName = "zap-log-level"
 )
 
-// LoggingOptions contains logging configuration for command-line flags.
-type LoggingOptions struct {
+// Options contains logging configuration for command-line flags.
+type Options struct {
 	LogVerbosity int         // Number for the log level verbosity.
 	ZapOptions   zap.Options // Zap logging options.
 
@@ -38,16 +39,16 @@ type LoggingOptions struct {
 	loggingFS *pflag.FlagSet // FlagSet used in AddFlags() and consulted in Complete()
 }
 
-// NewOptions returns a new LoggingOptions struct initialized with default values.
-func NewOptions() *LoggingOptions {
-	return &LoggingOptions{
+// NewOptions returns a new Options struct initialized with default values.
+func NewOptions() *Options {
+	return &Options{
 		LogVerbosity: DEFAULT,
 		ZapOptions:   zap.Options{Development: true},
 	}
 }
 
-// AddFlags binds the LoggingOptions fields to command-line flags on the given FlagSet.
-func (opts *LoggingOptions) AddFlags(fs *pflag.FlagSet) {
+// AddFlags binds the Options fields to command-line flags on the given FlagSet.
+func (opts *Options) AddFlags(fs *pflag.FlagSet) {
 	if fs == nil {
 		fs = pflag.CommandLine
 	}
@@ -64,19 +65,24 @@ func (opts *LoggingOptions) AddFlags(fs *pflag.FlagSet) {
 
 // Complete performs post-processing of parsed command-line arguments.
 // Derives the zap log level from the -v flag when --zap-log-level is not set explicitly.
-func (opts *LoggingOptions) Complete() error {
+func (opts *Options) Complete() error {
 	zapLogLevelFlag := opts.loggingFS.Lookup(ZapLogLevelFlagName)
 	if zapLogLevelFlag != nil && !zapLogLevelFlag.Changed {
 		// See https://pkg.go.dev/sigs.k8s.io/controller-runtime/pkg/log/zap#Options.Level
 		lvl := -1 * (opts.LogVerbosity)
+		if lvl < math.MinInt8 {
+			lvl = math.MinInt8
+		} else if lvl > math.MaxInt8 {
+			lvl = math.MaxInt8
+		}
 		opts.ZapOptions.Level = uberzap.NewAtomicLevelAt(zapcore.Level(int8(lvl)))
 		zapLogLevelFlag.Changed = true
 	}
 	return nil
 }
 
-// Validate checks the LoggingOptions for invalid values.
-func (opts *LoggingOptions) Validate() error {
+// Validate checks the Options for invalid values.
+func (opts *Options) Validate() error {
 	// Log verbosity must be non-negative; set to default if invalid.
 	if opts.LogVerbosity < 0 {
 		opts.LogVerbosity = DEFAULT

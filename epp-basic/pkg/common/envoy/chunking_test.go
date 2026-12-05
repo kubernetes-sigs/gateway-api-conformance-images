@@ -63,7 +63,7 @@ func TestBuildChunkedBodyResponses(t *testing.T) {
 			arr := generateBytes(test.count)
 			responses := BuildChunkedBodyResponses(arr, true)
 			for i, response := range responses {
-				eos := response.BodyMutation.GetStreamedResponse().GetEndOfStream()
+				eos := response.GetBodyMutation().GetStreamedResponse().GetEndOfStream()
 				if eos == true && i+1 != len(responses) {
 					t.Fatalf("EoS should not be set")
 				}

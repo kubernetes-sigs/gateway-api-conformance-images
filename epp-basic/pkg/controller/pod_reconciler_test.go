@@ -30,11 +30,11 @@ import (
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/client/fake"
+	v1 "sigs.k8s.io/gateway-api-inference-extension/api/v1" // TODO(gateway-api#4919): Swap to sigs.k8s.io/gateway-api once InferencePool v1 migrates.
 
-	v1 "sigs.k8s.io/gateway-api-inference-extension/api/v1"
-	"sigs.k8s.io/gateway-api-inference-extension/pkg/lwepp/datastore"
-	"sigs.k8s.io/gateway-api-inference-extension/pkg/lwepp/util/pool"
-	testutil "sigs.k8s.io/gateway-api-inference-extension/pkg/lwepp/util/testing"
+	"sigs.k8s.io/gateway-api-conformance-images/epp-basic/pkg/datastore"
+	"sigs.k8s.io/gateway-api-conformance-images/epp-basic/pkg/util/pool"
+	testutil "sigs.k8s.io/gateway-api-conformance-images/epp-basic/pkg/util/testing"
 )
 
 var (
@@ -179,7 +179,6 @@ func TestPodReconciler(t *testing.T) {
 		},
 	}
 	for _, test := range tests {
-
 		t.Run(test.name, func(t *testing.T) {
 			// Set up the scheme.
 			scheme := runtime.NewScheme()

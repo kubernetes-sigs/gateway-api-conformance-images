@@ -30,38 +30,38 @@ import (
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/client/fake"
+	v1 "sigs.k8s.io/gateway-api-inference-extension/api/v1" // TODO(gateway-api#4919): Swap to sigs.k8s.io/gateway-api once InferencePool v1 migrates.
 
-	v1 "sigs.k8s.io/gateway-api-inference-extension/api/v1"
-	"sigs.k8s.io/gateway-api-inference-extension/pkg/lwepp/datastore"
-	"sigs.k8s.io/gateway-api-inference-extension/pkg/lwepp/util/pool"
-	testutil "sigs.k8s.io/gateway-api-inference-extension/pkg/lwepp/util/testing"
+	"sigs.k8s.io/gateway-api-conformance-images/epp-basic/pkg/datastore"
+	"sigs.k8s.io/gateway-api-conformance-images/epp-basic/pkg/util/pool"
+	testutil "sigs.k8s.io/gateway-api-conformance-images/epp-basic/pkg/util/testing"
 )
 
 var (
-	selector_v1 = map[string]string{"app": "vllm_v1"}
-	selector_v2 = map[string]string{"app": "vllm_v2"}
-	pods        = []*corev1.Pod{
+	selectorV1 = map[string]string{"app": "vllm_v1"}
+	selectorV2 = map[string]string{"app": "vllm_v2"}
+	pods       = []*corev1.Pod{
 		// Two ready pods matching pool1
 		testutil.MakePod("pod1").
 			Namespace("pool1-ns").
-			Labels(selector_v1).ReadyCondition().ObjRef(),
+			Labels(selectorV1).ReadyCondition().ObjRef(),
 		testutil.MakePod("pod2").
 			Namespace("pool1-ns").
-			Labels(selector_v1).
+			Labels(selectorV1).
 			ReadyCondition().ObjRef(),
 		// A not ready pod matching pool1
 		testutil.MakePod("pod3").
 			Namespace("pool1-ns").
-			Labels(selector_v1).ObjRef(),
+			Labels(selectorV1).ObjRef(),
 		// A pod not matching pool1 namespace
 		testutil.MakePod("pod4").
 			Namespace("pool2-ns").
-			Labels(selector_v1).
+			Labels(selectorV1).
 			ReadyCondition().ObjRef(),
 		// A ready pod matching pool1 with a new selector
 		testutil.MakePod("pod5").
 			Namespace("pool1-ns").
-			Labels(selector_v2).
+			Labels(selectorV2).
 			ReadyCondition().ObjRef(),
 	}
 )
@@ -76,7 +76,7 @@ func TestInferencePoolReconciler(t *testing.T) {
 	}
 	pool1 := testutil.MakeInferencePool("pool1").
 		Namespace("pool1-ns").
-		Selector(selector_v1).
+		Selector(selectorV1).
 		TargetPorts(8080).
 		EndpointPickerRef("epp-service").ObjRef()
 	pool1.SetGroupVersionKind(gvk)

@@ -26,19 +26,23 @@ import (
 	"google.golang.org/grpc/status"
 	"sigs.k8s.io/controller-runtime/pkg/log"
 
-	envoy "sigs.k8s.io/gateway-api-inference-extension/pkg/common/envoy"
-	"sigs.k8s.io/gateway-api-inference-extension/pkg/lwepp/datastore"
-	"sigs.k8s.io/gateway-api-inference-extension/pkg/lwepp/metadata"
+	envoy "sigs.k8s.io/gateway-api-conformance-images/epp-basic/pkg/common/envoy"
+	"sigs.k8s.io/gateway-api-conformance-images/epp-basic/pkg/datastore"
+	"sigs.k8s.io/gateway-api-conformance-images/epp-basic/pkg/metadata"
 )
 
-func (s *StreamingServer) handleRequestHeaders(ctx context.Context, reqCtx *RequestContext, fullReq *extProcPb.ProcessingRequest,
-	req *extProcPb.ProcessingRequest_RequestHeaders) error {
+func (s *StreamingServer) handleRequestHeaders(
+	ctx context.Context,
+	reqCtx *RequestContext,
+	fullReq *extProcPb.ProcessingRequest,
+	req *extProcPb.ProcessingRequest_RequestHeaders,
+) error {
 	logger := log.FromContext(ctx)
 
 	// Store headers in RequestContext.
 	reqCtx.Headers = make(map[string][]string)
-	for _, header := range req.RequestHeaders.Headers.Headers {
-		reqCtx.Headers[header.Key] = append(reqCtx.Headers[header.Key], envoy.GetHeaderValue(header))
+	for _, header := range req.RequestHeaders.GetHeaders().GetHeaders() {
+		reqCtx.Headers[header.GetKey()] = append(reqCtx.Headers[header.GetKey()], envoy.GetHeaderValue(header))
 	}
 
 	var metadataEndpoints []string
@@ -57,7 +61,7 @@ func (s *StreamingServer) handleRequestHeaders(ctx context.Context, reqCtx *Requ
 			// Supporting both prevents silent fail-opens (routing to all pods instead of respecting subsets) under standard sidecar setups.
 			switch v := val.(type) {
 			case string:
-				for _, ep := range strings.Split(v, ",") {
+				for ep := range strings.SplitSeq(v, ",") {
 					if trimmed := strings.TrimSpace(ep); trimmed != "" {
 						metadataEndpoints = append(metadataEndpoints, trimmed)
 					}
@@ -65,7 +69,7 @@ func (s *StreamingServer) handleRequestHeaders(ctx context.Context, reqCtx *Requ
 			case []any:
 				for _, ep := range v {
 					if epStr, ok := ep.(string); ok {
-						for _, subEp := range strings.Split(epStr, ",") {
+						for subEp := range strings.SplitSeq(epStr, ",") {
 							if trimmed := strings.TrimSpace(subEp); trimmed != "" {
 								metadataEndpoints = append(metadataEndpoints, trimmed)
 							}
@@ -82,8 +86,8 @@ func (s *StreamingServer) handleRequestHeaders(ctx context.Context, reqCtx *Requ
 	// priority over metadata, matching the full EPP where HeaderBasedTestingFilter
 	// runs as a separate filter stage after metadata-based candidate selection.
 	var filterEndpoints []string
-	for _, header := range req.RequestHeaders.Headers.Headers {
-		if header.Key == "test-epp-endpoint-selection" {
+	for _, header := range req.RequestHeaders.GetHeaders().GetHeaders() {
+		if header.GetKey() == "test-epp-endpoint-selection" {
 			val := envoy.GetHeaderValue(header)
 			if val != "" {
 				filterEndpoints = strings.Split(val, ",")

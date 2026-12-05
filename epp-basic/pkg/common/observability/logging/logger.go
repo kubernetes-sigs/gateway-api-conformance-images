@@ -37,17 +37,15 @@ func customLevelEncoder(l zapcore.Level, enc zapcore.PrimitiveArrayEncoder) {
 		return
 	}
 
-	switch l {
-	case zapcore.Level(-1 * DEBUG): // -4
+	switch {
+	case l == zapcore.Level(-1*DEBUG): // -4
 		enc.AppendString("debug")
-	case zapcore.Level(-1 * TRACE): // -5
+	case l == zapcore.Level(-1*TRACE): // -5
 		enc.AppendString("trace")
+	case l >= zapcore.Level(-1*VERBOSE): // >= -3 (i.e. V(1)-V(3))
+		enc.AppendString("info")
 	default:
-		if l >= zapcore.Level(-1*VERBOSE) { // >= -3 (i.e. V(1)-V(3))
-			enc.AppendString("info")
-		} else {
-			enc.AppendString("trace")
-		}
+		enc.AppendString("trace")
 	}
 }
 

@@ -26,7 +26,7 @@ import (
 )
 
 func TestExtractMetadataValues(t *testing.T) {
-	var makeFilterMetadata = func() map[string]*structpb.Struct {
+	makeFilterMetadata := func() map[string]*structpb.Struct {
 		structVal, _ := structpb.NewStruct(map[string]any{
 			"hello":      "world",
 			"random-key": []any{"hello", "world"},

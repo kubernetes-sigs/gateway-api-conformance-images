@@ -22,8 +22,8 @@ import (
 
 func ExtractMetadataValues(req *extProcPb.ProcessingRequest) map[string]any {
 	metadata := make(map[string]any)
-	if req != nil && req.MetadataContext != nil && req.MetadataContext.FilterMetadata != nil {
-		for key, val := range req.MetadataContext.FilterMetadata {
+	if req.GetMetadataContext() != nil && req.GetMetadataContext().GetFilterMetadata() != nil {
+		for key, val := range req.GetMetadataContext().GetFilterMetadata() {
 			metadata[key] = val.AsMap()
 		}
 	}

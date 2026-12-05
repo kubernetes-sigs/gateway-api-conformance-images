@@ -23,10 +23,11 @@ import (
 	envoyCorev3 "github.com/envoyproxy/go-control-plane/envoy/config/core/v3"
 	extProcPb "github.com/envoyproxy/go-control-plane/envoy/service/ext_proc/v3"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 	"google.golang.org/protobuf/types/known/structpb"
 
-	"sigs.k8s.io/gateway-api-inference-extension/pkg/lwepp/datastore"
-	"sigs.k8s.io/gateway-api-inference-extension/pkg/lwepp/metadata"
+	"sigs.k8s.io/gateway-api-conformance-images/epp-basic/pkg/datastore"
+	"sigs.k8s.io/gateway-api-conformance-images/epp-basic/pkg/metadata"
 )
 
 type mockDatastore struct {
@@ -64,16 +65,16 @@ func TestHandleRequestHeaders_RoundRobin(t *testing.T) {
 	// First request
 	reqCtx1 := &RequestContext{}
 	err := server.handleRequestHeaders(context.Background(), reqCtx1, nil, req)
-	assert.NoError(t, err)
+	require.NoError(t, err)
 	err = server.pickEndpoint(context.Background(), reqCtx1, nil)
-	assert.NoError(t, err)
+	require.NoError(t, err)
 
 	// Second request
 	reqCtx2 := &RequestContext{}
 	err = server.handleRequestHeaders(context.Background(), reqCtx2, nil, req)
-	assert.NoError(t, err)
+	require.NoError(t, err)
 	err = server.pickEndpoint(context.Background(), reqCtx2, nil)
-	assert.NoError(t, err)
+	require.NoError(t, err)
 
 	// They should be different pods (round-robin)
 	assert.NotEqual(t, reqCtx1.SelectedPodIP, reqCtx2.SelectedPodIP)
@@ -81,9 +82,9 @@ func TestHandleRequestHeaders_RoundRobin(t *testing.T) {
 	// Third request should wrap around
 	reqCtx3 := &RequestContext{}
 	err = server.handleRequestHeaders(context.Background(), reqCtx3, nil, req)
-	assert.NoError(t, err)
+	require.NoError(t, err)
 	err = server.pickEndpoint(context.Background(), reqCtx3, nil)
-	assert.NoError(t, err)
+	require.NoError(t, err)
 	assert.Equal(t, reqCtx1.SelectedPodIP, reqCtx3.SelectedPodIP)
 }
 
@@ -108,9 +109,9 @@ func TestHandleRequestHeaders_FilteringViaHeader(t *testing.T) {
 
 	reqCtx := &RequestContext{}
 	err := server.handleRequestHeaders(context.Background(), reqCtx, nil, req)
-	assert.NoError(t, err)
+	require.NoError(t, err)
 	err = server.pickEndpoint(context.Background(), reqCtx, nil)
-	assert.NoError(t, err)
+	require.NoError(t, err)
 	assert.Equal(t, "10.0.0.2", reqCtx.SelectedPodIP)
 }
 
@@ -161,9 +162,9 @@ func TestHandleRequestHeaders_FilteringViaFilterMetadata(t *testing.T) {
 
 	reqCtx := &RequestContext{}
 	err := server.handleRequestHeaders(context.Background(), reqCtx, fullReq, req)
-	assert.NoError(t, err)
+	require.NoError(t, err)
 	err = server.pickEndpoint(context.Background(), reqCtx, nil)
-	assert.NoError(t, err)
+	require.NoError(t, err)
 	assert.Equal(t, "10.0.0.3", reqCtx.SelectedPodIP)
 }
 
@@ -195,7 +196,7 @@ func TestHandleRequestHeaders_FilteringViaFilterMetadata_StringValue(t *testing.
 
 	reqCtx := &RequestContext{}
 	err := server.handleRequestHeaders(context.Background(), reqCtx, fullReq, req)
-	assert.NoError(t, err)
+	require.NoError(t, err)
 
 	// Candidates resolved should contain only 10.0.0.2 and 10.0.0.3
 	assert.Len(t, reqCtx.Candidates, 2)
@@ -238,9 +239,9 @@ func TestHandleRequestHeaders_HeaderTakesPrecedenceOverMetadata(t *testing.T) {
 
 	reqCtx := &RequestContext{}
 	err := server.handleRequestHeaders(context.Background(), reqCtx, fullReq, req)
-	assert.NoError(t, err)
+	require.NoError(t, err)
 	err = server.pickEndpoint(context.Background(), reqCtx, nil)
-	assert.NoError(t, err)
+	require.NoError(t, err)
 	// The test header should override metadata-based filtering.
 	assert.Equal(t, "10.0.0.2", reqCtx.SelectedPodIP)
 }
@@ -267,7 +268,7 @@ func TestHandleRequestHeaders_DuplicateHeadersArePreserved(t *testing.T) {
 
 	reqCtx := &RequestContext{}
 	err := server.handleRequestHeaders(context.Background(), reqCtx, nil, req)
-	assert.NoError(t, err)
+	require.NoError(t, err)
 
 	// Duplicate header keys must be preserved in sequence arrays instead of getting overwritten.
 	assert.Equal(t, []string{"1.1.1.1", "2.2.2.2"}, reqCtx.Headers["X-Forwarded-For"])
@@ -290,7 +291,7 @@ func TestHandleRequestHeaders_NoSubsetMetadataReturnsAllPods(t *testing.T) {
 
 	reqCtx := &RequestContext{}
 	err := server.handleRequestHeaders(context.Background(), reqCtx, nil, req)
-	assert.NoError(t, err)
+	require.NoError(t, err)
 
 	// If no metadata is present on fullReq, all pods should be candidates
 	assert.Len(t, reqCtx.Candidates, 2)
@@ -325,7 +326,7 @@ func TestHandleRequestHeaders_MetadataNamespaceEmptyReturnsAllPods(t *testing.T)
 
 	reqCtx := &RequestContext{}
 	err := server.handleRequestHeaders(context.Background(), reqCtx, fullReq, req)
-	assert.NoError(t, err)
+	require.NoError(t, err)
 
 	// If the subset key is missing from the namespace struct, all pods should be candidates
 	assert.Len(t, reqCtx.Candidates, 2)
@@ -362,7 +363,7 @@ func TestHandleRequestHeaders_SubsetFilterEmptyReturnsNoPods(t *testing.T) {
 
 	reqCtx := &RequestContext{}
 	err := server.handleRequestHeaders(context.Background(), reqCtx, fullReq, req)
-	assert.NoError(t, err)
+	require.NoError(t, err)
 
 	// If the subset list is present but empty, it must strictly restrict candidates to empty (fail closed to 503)
 	assert.Empty(t, reqCtx.Candidates)
@@ -397,7 +398,7 @@ func TestHandleRequestHeaders_StringMetadataMalformedWhitespaceTrimming(t *testi
 
 	reqCtx := &RequestContext{}
 	err := server.handleRequestHeaders(context.Background(), reqCtx, fullReq, req)
-	assert.NoError(t, err)
+	require.NoError(t, err)
 
 	// Trimmed string should result only in pods 2 and 3
 	assert.Len(t, reqCtx.Candidates, 2)
@@ -432,7 +433,7 @@ func TestHandleRequestHeaders_StringMetadataNoMatchesReturnsNoPods(t *testing.T)
 
 	reqCtx := &RequestContext{}
 	err := server.handleRequestHeaders(context.Background(), reqCtx, fullReq, req)
-	assert.NoError(t, err)
+	require.NoError(t, err)
 
 	// If no pods match a subset filter, it must strictly return zero candidates (fail closed to 503)
 	assert.Empty(t, reqCtx.Candidates)
@@ -471,7 +472,7 @@ func TestHandleRequestHeaders_MixedArrayAndCommaStringElements(t *testing.T) {
 
 	reqCtx := &RequestContext{}
 	err := server.handleRequestHeaders(context.Background(), reqCtx, fullReq, req)
-	assert.NoError(t, err)
+	require.NoError(t, err)
 
 	// Mixed comma element inside list should be correctly resolved to pods 2 and 3
 	assert.Len(t, reqCtx.Candidates, 2)
@@ -544,7 +545,7 @@ func TestHandleRequestHeaders_PortAwareFiltering(t *testing.T) {
 			}
 			reqCtx := &RequestContext{}
 			err := server.handleRequestHeaders(context.Background(), reqCtx, fullReq, req)
-			assert.NoError(t, err)
+			require.NoError(t, err)
 			assert.ElementsMatch(t, tc.expectedCandidates, reqCtx.Candidates)
 		})
 	}

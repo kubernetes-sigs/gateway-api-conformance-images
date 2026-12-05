@@ -31,7 +31,7 @@ import (
 )
 
 // CreateSelfSignedTLSCertificate creates a self-signed cert the server can use to serve TLS.
-func CreateSelfSignedTLSCertificate(logger logr.Logger) (tls.Certificate, error) {
+func CreateSelfSignedTLSCertificate(_ logr.Logger) (tls.Certificate, error) {
 	serialNumberLimit := new(big.Int).Lsh(big.NewInt(1), 128)
 	serialNumber, err := rand.Int(rand.Reader, serialNumberLimit)
 	if err != nil {
@@ -65,7 +65,7 @@ func CreateSelfSignedTLSCertificate(logger logr.Logger) (tls.Certificate, error)
 
 	privBytes, err := x509.MarshalPKCS8PrivateKey(priv)
 	if err != nil {
-		return tls.Certificate{}, fmt.Errorf("error marshalling private key: %v", err)
+		return tls.Certificate{}, fmt.Errorf("error marshaling private key: %v", err)
 	}
 	keyBytes := pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: privBytes})
 

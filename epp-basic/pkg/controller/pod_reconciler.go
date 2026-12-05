@@ -29,9 +29,9 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/log"
 	"sigs.k8s.io/controller-runtime/pkg/predicate"
 
-	logutil "sigs.k8s.io/gateway-api-inference-extension/pkg/common/observability/logging"
-	"sigs.k8s.io/gateway-api-inference-extension/pkg/lwepp/datastore"
-	podutil "sigs.k8s.io/gateway-api-inference-extension/pkg/lwepp/util/pod"
+	logutil "sigs.k8s.io/gateway-api-conformance-images/epp-basic/pkg/common/observability/logging"
+	"sigs.k8s.io/gateway-api-conformance-images/epp-basic/pkg/datastore"
+	podutil "sigs.k8s.io/gateway-api-conformance-images/epp-basic/pkg/util/pod"
 )
 
 type PodReconciler struct {

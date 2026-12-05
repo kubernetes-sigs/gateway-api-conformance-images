@@ -25,7 +25,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"google.golang.org/protobuf/types/known/structpb"
 
-	"sigs.k8s.io/gateway-api-inference-extension/pkg/lwepp/metadata"
+	"sigs.k8s.io/gateway-api-conformance-images/epp-basic/pkg/metadata"
 )
 
 func TestHandleResponseHeaders_MissingEnvoyLBMetadata(t *testing.T) {

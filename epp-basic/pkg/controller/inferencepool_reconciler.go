@@ -24,11 +24,11 @@ import (
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/log"
+	v1 "sigs.k8s.io/gateway-api-inference-extension/api/v1" // TODO(gateway-api#4919): Swap to sigs.k8s.io/gateway-api once InferencePool v1 migrates.
 
-	v1 "sigs.k8s.io/gateway-api-inference-extension/api/v1"
-	logutil "sigs.k8s.io/gateway-api-inference-extension/pkg/common/observability/logging"
-	"sigs.k8s.io/gateway-api-inference-extension/pkg/lwepp/datastore"
-	pooltuil "sigs.k8s.io/gateway-api-inference-extension/pkg/lwepp/util/pool"
+	logutil "sigs.k8s.io/gateway-api-conformance-images/epp-basic/pkg/common/observability/logging"
+	"sigs.k8s.io/gateway-api-conformance-images/epp-basic/pkg/datastore"
+	pooltuil "sigs.k8s.io/gateway-api-conformance-images/epp-basic/pkg/util/pool"
 )
 
 // InferencePoolReconciler utilizes the controller runtime to reconcile Instance Gateway resources

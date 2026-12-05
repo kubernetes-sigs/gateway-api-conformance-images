@@ -21,8 +21,8 @@ import (
 
 	"sigs.k8s.io/controller-runtime/pkg/manager"
 
-	logutil "sigs.k8s.io/gateway-api-inference-extension/pkg/common/observability/logging"
-	"sigs.k8s.io/gateway-api-inference-extension/pkg/lwepp/server"
+	logutil "sigs.k8s.io/gateway-api-conformance-images/epp-basic/pkg/common/observability/logging"
+	"sigs.k8s.io/gateway-api-conformance-images/epp-basic/pkg/server"
 )
 
 func TestRunnable(t *testing.T) {

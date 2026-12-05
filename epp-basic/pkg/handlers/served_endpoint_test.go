@@ -1,5 +1,5 @@
 /*
-Copyright 2026 The Kubernetes Authors.
+Copyright The Kubernetes Authors.
 
 Licensed under the Apache License, Version 2.0 (the "License");
 you may not use this file except in compliance with the License.
@@ -32,8 +32,8 @@ import (
 	"google.golang.org/protobuf/types/known/structpb"
 	"sigs.k8s.io/controller-runtime/pkg/log"
 
-	"sigs.k8s.io/gateway-api-inference-extension/pkg/lwepp/datastore"
-	"sigs.k8s.io/gateway-api-inference-extension/pkg/lwepp/metadata"
+	"sigs.k8s.io/gateway-api-conformance-images/epp-basic/pkg/datastore"
+	"sigs.k8s.io/gateway-api-conformance-images/epp-basic/pkg/metadata"
 )
 
 func TestProcessServedEndpointObservation(t *testing.T) {
@@ -60,7 +60,7 @@ func TestProcessServedEndpointObservation(t *testing.T) {
 			}}
 			require.NoError(t, server.Process(stream))
 			found := false
-			for _, line := range strings.Split(logs.String(), "\n") {
+			for line := range strings.SplitSeq(logs.String(), "\n") {
 				var event map[string]any
 				if json.Unmarshal([]byte(line), &event) != nil || event["msg"] != metadata.ServedEndpointObservation {
 					continue

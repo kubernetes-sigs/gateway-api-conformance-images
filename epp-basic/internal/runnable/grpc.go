@@ -18,6 +18,7 @@ package runnable
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net"
 
@@ -35,7 +36,8 @@ func GRPCServer(name string, srv *grpc.Server, port int) manager.Runnable {
 		log.Info("gRPC server starting")
 
 		// Start listening.
-		lis, err := net.Listen("tcp", fmt.Sprintf(":%d", port))
+		var lc net.ListenConfig
+		lis, err := lc.Listen(ctx, "tcp", fmt.Sprintf(":%d", port))
 		if err != nil {
 			return fmt.Errorf("gRPC server failed to listen - %w", err)
 		}
@@ -57,7 +59,7 @@ func GRPCServer(name string, srv *grpc.Server, port int) manager.Runnable {
 		}()
 
 		// Keep serving until terminated.
-		if err := srv.Serve(lis); err != nil && err != grpc.ErrServerStopped {
+		if err := srv.Serve(lis); err != nil && !errors.Is(err, grpc.ErrServerStopped) {
 			return fmt.Errorf("gRPC server failed - %w", err)
 		}
 		log.Info("gRPC server terminated")

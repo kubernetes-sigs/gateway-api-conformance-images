@@ -33,8 +33,8 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/log"
 
-	logutil "sigs.k8s.io/gateway-api-inference-extension/pkg/common/observability/logging"
-	podutil "sigs.k8s.io/gateway-api-inference-extension/pkg/lwepp/util/pod"
+	logutil "sigs.k8s.io/gateway-api-conformance-images/epp-basic/pkg/common/observability/logging"
+	podutil "sigs.k8s.io/gateway-api-conformance-images/epp-basic/pkg/util/pod"
 )
 
 type Endpoint struct {
@@ -87,7 +87,7 @@ type Datastore interface {
 var _ Datastore = &datastore{}
 
 // NewDatastore creates a new data store.
-func NewDatastore(parentCtx context.Context) *datastore {
+func NewDatastore(parentCtx context.Context) Datastore {
 	return &datastore{
 		parentCtx: parentCtx,
 		pool:      nil,
@@ -181,7 +181,7 @@ func (ds *datastore) PoolLabelsMatch(podLabels map[string]string) bool {
 func (ds *datastore) PodList(predicate func(*Endpoint) bool) []*Endpoint {
 	res := []*Endpoint{}
 
-	ds.pods.Range(func(k, v any) bool {
+	ds.pods.Range(func(_, v any) bool {
 		ep := v.(*Endpoint)
 		if predicate(ep) {
 			res = append(res, ep)

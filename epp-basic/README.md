@@ -1,6 +1,13 @@
-# Lightweight Endpoint Picker (LWEPP)
+# epp-basic (Lightweight Endpoint Picker)
 
-This package provides a minimal, lightweight reference implementation of the Endpoint Picker (EPP).
+`epp-basic` is a minimal Endpoint Picker (EPP) stub built **strictly as conformance test infrastructure** for Gateway API `InferencePool` conformance tests.
+
+> **Scope & Maintenance Policy:** This server is **not** a production or reference EPP implementation, and new feature requests are out of scope. It exists only to satisfy the Gateway API conformance test suite and should only change when conformance or `ext_proc` protocol requirements change. For production EPP implementations, see [llm-d](https://github.com/llm-d/llm-d-router).
+
+## Provenance
+
+- Migrated from `kubernetes-sigs/gateway-api-inference-extension` `main` at commit `f6274684049e1fdda587d8adfe6d7f07032c083e` (tracked in [kubernetes-sigs/gateway-api#4919](https://github.com/kubernetes-sigs/gateway-api/issues/4919) and [kubernetes-sigs/gateway-api#5511](https://github.com/kubernetes-sigs/gateway-api/issues/5511)).
+- `epp-basic/go.mod` temporarily imports `sigs.k8s.io/gateway-api-inference-extension/api/v1` until `InferencePool` v1 migrates into `kubernetes-sigs/gateway-api`.
 
 ## Core Functions
 
@@ -11,29 +18,29 @@ This package provides a minimal, lightweight reference implementation of the End
 
 ## Conformance Testing Support
 
-The LWEPP includes two behaviors specifically to support the Gateway API Inference Extension conformance test suite.
+`epp-basic` includes two behaviors specifically to support the `InferencePool` conformance test suite.
 
 ### Header-Based Endpoint Filtering
 
-Conformance tests need to steer individual requests to a specific backend pod in order to verify that routing works correctly. When the `test-epp-endpoint-selection` request header is present, the LWEPP restricts its candidate pool to only the pods whose IP addresses appear in the header (comma-separated). If none of the listed IPs match a known pod, or if the header is absent, the LWEPP falls back to round-robin across all available pods.
+Conformance tests need to steer individual requests to a specific backend pod in order to verify that routing works correctly. When the `test-epp-endpoint-selection` request header is present, `epp-basic` restricts its candidate pool to only the pods whose IP addresses appear in the header (comma-separated). If none of the listed IPs match a known pod, or if the header is absent, `epp-basic` falls back to round-robin across all available pods.
 
 > **Note**: This header is only intended for use in test environments. It should not be present in production traffic.
 
 ### Served Endpoint Reporting
 
 The `GatewayDestinationEndpointServed` test sends a unique `x-conformance-request-id`
-header. LWEPP logs the served endpoint from response metadata together with that ID
+header. `epp-basic` logs the served endpoint from response metadata together with that ID
 as a JSON `Conformance served endpoint observation` event. After validating the
 client response and backend, the test polls EPP pod logs with a bounded timeout.
 This permits the gateway to send the client response before EPP processes response
 metadata; no response-header mutation is required for this test to pass.
 
 The test runner needs access to list EPP pods and read their `pods/log` subresource.
-The conformance manifests already configure LWEPP with the JSON log encoder.
+The conformance manifests already configure `epp-basic` with the JSON log encoder.
 Missing observations time out, while missing or incorrect metadata in a matching
 observation fails the test. Unique request IDs prevent old or unrelated records
 from satisfying it. Logs use normal container log retention, with no in-memory
 observation store to clean up.
 
-LWEPP retains `x-conformance-test-served-endpoint` response headers for existing
+`epp-basic` retains `x-conformance-test-served-endpoint` response headers for existing
 users and other tests; this test no longer uses them as its evidence.

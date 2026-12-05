@@ -23,8 +23,8 @@ import (
 	extProcPb "github.com/envoyproxy/go-control-plane/envoy/service/ext_proc/v3"
 	"sigs.k8s.io/controller-runtime/pkg/log"
 
-	envoy "sigs.k8s.io/gateway-api-inference-extension/pkg/common/envoy"
-	"sigs.k8s.io/gateway-api-inference-extension/pkg/lwepp/metadata"
+	envoy "sigs.k8s.io/gateway-api-conformance-images/epp-basic/pkg/common/envoy"
+	"sigs.k8s.io/gateway-api-conformance-images/epp-basic/pkg/metadata"
 )
 
 func (s *StreamingServer) handleResponseHeaders(ctx context.Context, fullReq *extProcPb.ProcessingRequest, respHeaders *extProcPb.ProcessingRequest_ResponseHeaders) *extProcPb.ProcessingResponse {
@@ -66,9 +66,9 @@ func (s *StreamingServer) handleResponseHeaders(ctx context.Context, fullReq *ex
 	}
 
 	// Include any non-system-owned headers from the original response.
-	if respHeaders != nil && respHeaders.ResponseHeaders != nil && respHeaders.ResponseHeaders.Headers != nil {
-		for _, header := range respHeaders.ResponseHeaders.Headers.Headers {
-			key := header.Key
+	if respHeaders != nil && respHeaders.ResponseHeaders != nil && respHeaders.ResponseHeaders.GetHeaders() != nil {
+		for _, header := range respHeaders.ResponseHeaders.GetHeaders().GetHeaders() {
+			key := header.GetKey()
 			headers = append(headers, &configPb.HeaderValueOption{
 				Header: &configPb.HeaderValue{
 					Key:      key,

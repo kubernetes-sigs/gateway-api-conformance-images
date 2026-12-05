@@ -50,9 +50,9 @@ func BuildChunkedBodyResponses(bodyBytes []byte, setEos bool) []*extProcPb.Commo
 
 	for startingIndex < bodyLen {
 		eos := false
-		len := min(bodyLen-startingIndex, BodyByteLimit)
-		chunk := bodyBytes[startingIndex : len+startingIndex]
-		if setEos && len+startingIndex >= bodyLen {
+		chunkLen := min(bodyLen-startingIndex, BodyByteLimit)
+		chunk := bodyBytes[startingIndex : chunkLen+startingIndex]
+		if setEos && chunkLen+startingIndex >= bodyLen {
 			eos = true
 		}
 
@@ -67,7 +67,7 @@ func BuildChunkedBodyResponses(bodyBytes []byte, setEos bool) []*extProcPb.Commo
 			},
 		}
 		responses = append(responses, commonResp)
-		startingIndex += len
+		startingIndex += chunkLen
 	}
 
 	return responses

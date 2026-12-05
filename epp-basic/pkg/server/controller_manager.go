@@ -29,9 +29,9 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/cache"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	metricsserver "sigs.k8s.io/controller-runtime/pkg/metrics/server"
+	v1 "sigs.k8s.io/gateway-api-inference-extension/api/v1" // TODO(gateway-api#4919): Swap to sigs.k8s.io/gateway-api once InferencePool v1 migrates.
 
-	v1 "sigs.k8s.io/gateway-api-inference-extension/api/v1"
-	"sigs.k8s.io/gateway-api-inference-extension/pkg/common"
+	"sigs.k8s.io/gateway-api-conformance-images/epp-basic/pkg/common"
 )
 
 var scheme = runtime.NewScheme()
@@ -57,7 +57,6 @@ func defaultManagerOptions(cfg ControllerConfig, gknn common.GKNN, metricsServer
 		Metrics: metricsServerOptions,
 	}
 	if cfg.startCrdReconcilers {
-
 		opt.Cache.ByObject[&v1.InferencePool{}] = cache.ByObject{
 			Namespaces: map[string]cache.Config{gknn.Namespace: {FieldSelector: fields.SelectorFromSet(fields.Set{
 				"metadata.name": gknn.Name,
@@ -77,7 +76,6 @@ func NewDefaultManager(controllerCfg ControllerConfig, gknn common.GKNN, restCon
 	}
 
 	manager, err := ctrl.NewManager(restConfig, opt)
-
 	if err != nil {
 		return nil, fmt.Errorf("failed to create controller manager: %v", err)
 	}

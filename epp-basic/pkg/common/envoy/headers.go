@@ -25,10 +25,10 @@ import (
 
 // GetHeaderValue safely extracts the string value from an Envoy HeaderValue field.
 func GetHeaderValue(header *corev3.HeaderValue) string {
-	if len(header.RawValue) > 0 {
-		return string(header.RawValue)
+	if len(header.GetRawValue()) > 0 {
+		return string(header.GetRawValue())
 	}
-	return header.Value
+	return header.GetValue()
 }
 
 // ExtractHeaderValue searches for a specific header key in the processing request and returns its value.
@@ -36,9 +36,9 @@ func GetHeaderValue(header *corev3.HeaderValue) string {
 // Returns an empty string if the header is missing or if the request structure is nil.
 func ExtractHeaderValue(req *extProcPb.ProcessingRequest_RequestHeaders, headerKey string) string {
 	headerKeyInLower := strings.ToLower(headerKey)
-	if req != nil && req.RequestHeaders != nil && req.RequestHeaders.Headers != nil {
-		for _, headerKv := range req.RequestHeaders.Headers.Headers {
-			if strings.ToLower(headerKv.Key) == headerKeyInLower {
+	if req != nil && req.RequestHeaders != nil && req.RequestHeaders.GetHeaders() != nil {
+		for _, headerKv := range req.RequestHeaders.GetHeaders().GetHeaders() {
+			if strings.ToLower(headerKv.GetKey()) == headerKeyInLower {
 				return GetHeaderValue(headerKv)
 			}
 		}

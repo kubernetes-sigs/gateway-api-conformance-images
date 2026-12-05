@@ -17,8 +17,9 @@ limitations under the License.
 package pool
 
 import (
-	v1 "sigs.k8s.io/gateway-api-inference-extension/api/v1"
-	"sigs.k8s.io/gateway-api-inference-extension/pkg/lwepp/datastore"
+	v1 "sigs.k8s.io/gateway-api-inference-extension/api/v1" // TODO(gateway-api#4919): Swap to sigs.k8s.io/gateway-api once InferencePool v1 migrates.
+
+	"sigs.k8s.io/gateway-api-conformance-images/epp-basic/pkg/datastore"
 )
 
 func InferencePoolToEndpointPool(inferencePool *v1.InferencePool) *datastore.EndpointPool {
@@ -28,7 +29,6 @@ func InferencePoolToEndpointPool(inferencePool *v1.InferencePool) *datastore.End
 	targetPorts := make([]int, 0, len(inferencePool.Spec.TargetPorts))
 	for _, p := range inferencePool.Spec.TargetPorts {
 		targetPorts = append(targetPorts, int(p.Number))
-
 	}
 	selector := make(map[string]string, len(inferencePool.Spec.Selector.MatchLabels))
 	for k, v := range inferencePool.Spec.Selector.MatchLabels {

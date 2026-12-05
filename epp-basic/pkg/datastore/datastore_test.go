@@ -38,9 +38,9 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/client/fake"
 	"sigs.k8s.io/controller-runtime/pkg/client/interceptor"
+	v1 "sigs.k8s.io/gateway-api-inference-extension/api/v1" // TODO(gateway-api#4919): Swap to sigs.k8s.io/gateway-api once InferencePool v1 migrates.
 
-	v1 "sigs.k8s.io/gateway-api-inference-extension/api/v1"
-	testutil "sigs.k8s.io/gateway-api-inference-extension/pkg/lwepp/util/testing"
+	testutil "sigs.k8s.io/gateway-api-conformance-images/epp-basic/pkg/util/testing"
 )
 
 func inferencePoolToEndpointPool(inferencePool *v1.InferencePool) *EndpointPool {
@@ -307,7 +307,7 @@ func TestPods(t *testing.T) {
 			name:         "Delete the pod",
 			existingPods: []*corev1.Pod{pod1, pod2},
 			wantPods:     []*corev1.Pod{pod1},
-			op: func(ctx context.Context, ds Datastore) {
+			op: func(_ context.Context, ds Datastore) {
 				ds.PodDelete(pod2.Name)
 			},
 		},
@@ -315,7 +315,7 @@ func TestPods(t *testing.T) {
 			name:         "Delete the pod that doesn't exist",
 			existingPods: []*corev1.Pod{pod1},
 			wantPods:     []*corev1.Pod{pod1},
-			op: func(ctx context.Context, ds Datastore) {
+			op: func(_ context.Context, ds Datastore) {
 				ds.PodDelete(pod2.Name)
 			},
 		},
@@ -611,7 +611,7 @@ func TestEndpointMetadata(t *testing.T) {
 					Labels:      map[string]string{},
 				},
 			},
-			op: func(ctx context.Context, ds Datastore) {
+			op: func(_ context.Context, ds Datastore) {
 				ds.PodDelete(pod2.Name)
 			},
 			pool: inferencePoolMultiTarget,
@@ -962,7 +962,7 @@ func TestActivePortEndpointRemoval(t *testing.T) {
 // replaces ds.pool under the write lock.
 // Run with: go test -race -run TestPodUpdateOrAddIfNotExist_ConcurrentPoolSet
 func TestPodUpdateOrAddIfNotExist_ConcurrentPoolSet(t *testing.T) {
-	t.Run("ConcurrentPoolSet", func(t *testing.T) {
+	t.Run("ConcurrentPoolSet", func(_ *testing.T) {
 		scheme := runtime.NewScheme()
 		_ = clientgoscheme.AddToScheme(scheme)
 		fakeClient := fake.NewClientBuilder().WithScheme(scheme).Build()

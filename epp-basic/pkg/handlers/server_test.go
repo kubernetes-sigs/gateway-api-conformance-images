@@ -29,8 +29,8 @@ import (
 	"google.golang.org/grpc"
 	"google.golang.org/protobuf/types/known/structpb"
 
-	"sigs.k8s.io/gateway-api-inference-extension/pkg/lwepp/datastore"
-	"sigs.k8s.io/gateway-api-inference-extension/pkg/lwepp/metadata"
+	"sigs.k8s.io/gateway-api-conformance-images/epp-basic/pkg/datastore"
+	"sigs.k8s.io/gateway-api-conformance-images/epp-basic/pkg/metadata"
 )
 
 type mockProcessServer struct {
@@ -105,7 +105,7 @@ func TestProcess_DeferredHeaderMutationOnStreamingBody(t *testing.T) {
 	}
 
 	err := server.Process(stream)
-	assert.NoError(t, err)
+	require.NoError(t, err)
 
 	// Assertions on the sequence of sent responses:
 	// - We expect exactly 3 responses sent back.
@@ -199,7 +199,7 @@ func TestProcess_DeferredHeaderMutationOnChunkedStreamingBody(t *testing.T) {
 	}
 
 	err := server.Process(stream)
-	assert.NoError(t, err)
+	require.NoError(t, err)
 
 	require := assert.New(t)
 
