@@ -1,5 +1,5 @@
 # See the OWNERS docs at https://go.k8s.io/owners
-# TODO(gateway-api#5511): Switch to gateway-api-ai-leads alias once added to OWNERS_ALIASES.
+# TODO: Switch to gateway-api-ai-leads alias once added to OWNERS_ALIASES.
 
 approvers:
   - bexxmodd

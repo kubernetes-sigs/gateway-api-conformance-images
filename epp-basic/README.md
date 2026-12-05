@@ -6,7 +6,7 @@
 
 ## Provenance
 
-- Migrated from `kubernetes-sigs/gateway-api-inference-extension` `main` at commit `f6274684049e1fdda587d8adfe6d7f07032c083e` (tracked in [kubernetes-sigs/gateway-api#4919](https://github.com/kubernetes-sigs/gateway-api/issues/4919) and [kubernetes-sigs/gateway-api#5511](https://github.com/kubernetes-sigs/gateway-api/issues/5511)).
+- Migrated from `kubernetes-sigs/gateway-api-inference-extension` `main` at commit `f6274684049e1fdda587d8adfe6d7f07032c083e` (tracked in [kubernetes-sigs/gateway-api#4919](https://github.com/kubernetes-sigs/gateway-api/issues/4919)).
 - `epp-basic/go.mod` temporarily imports `sigs.k8s.io/gateway-api-inference-extension/api/v1` until `InferencePool` v1 migrates into `kubernetes-sigs/gateway-api`.
 
 ## Core Functions
