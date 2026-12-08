@@ -84,3 +84,14 @@ docker buildx build \
   ${DOCKER_PUSH_FLAG} \
   -f docker/Dockerfile.echo-advanced \
   .
+
+
+echo "Building and pushing epp-basic image ...${BUILDX_PLATFORMS}"
+
+docker buildx build \
+  -t "${REGISTRY}/conformance/epp-basic:${GIT_TAG}" \
+  -t "${REGISTRY}/conformance/epp-basic:${VERSION_TAG}" \
+  --platform "${BUILDX_PLATFORMS}" \
+  ${DOCKER_PUSH_FLAG} \
+  -f docker/Dockerfile.epp-basic \
+  .
