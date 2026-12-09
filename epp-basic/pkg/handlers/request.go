@@ -57,7 +57,7 @@ func (s *StreamingServer) handleRequestHeaders(
 			hasSubsetFilter = true
 			// We must support both string and []any types because different Envoy configuration pathways populate metadata differently:
 			// 1. Declarative Ingress/Gateway Filters (e.g., standard HeaderToMetadata rules) extract client list headers as a single flat string (e.g. "10.0.0.1,10.0.0.2").
-			// 2. Programmatic Control Planes or Test Harnesses (e.g., test/integration/util.go) write JSON-native array lists.
+			// 2. Programmatic Control Planes or Test Harnesses write JSON-native array lists.
 			// Supporting both prevents silent fail-opens (routing to all pods instead of respecting subsets) under standard sidecar setups.
 			switch v := val.(type) {
 			case string:

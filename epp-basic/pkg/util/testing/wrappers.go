@@ -19,7 +19,6 @@ package testing
 import (
 	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
-	v1 "sigs.k8s.io/gateway-api-inference-extension/api/v1" // TODO(gateway-api#4919): Swap to sigs.k8s.io/gateway-api once InferencePool v1 migrates.
 )
 
 // PodWrapper wraps a Pod.
@@ -31,24 +30,6 @@ func FromBase(pod *corev1.Pod) *PodWrapper {
 	return &PodWrapper{
 		Pod: *pod,
 	}
-}
-
-// MakePod creates a wrapper for a Pod.
-func MakePod(podName string) *PodWrapper {
-	return &PodWrapper{
-		corev1.Pod{
-			ObjectMeta: metav1.ObjectMeta{
-				Name: podName,
-			},
-			Spec:   corev1.PodSpec{},
-			Status: corev1.PodStatus{},
-		},
-	}
-}
-
-func (p *PodWrapper) Namespace(ns string) *PodWrapper {
-	p.ObjectMeta.Namespace = ns
-	return p
 }
 
 // Labels sets the pod labels.
@@ -76,60 +57,4 @@ func (p *PodWrapper) DeletionTimestamp() *PodWrapper {
 // Obj returns the wrapped Pod.
 func (p *PodWrapper) ObjRef() *corev1.Pod {
 	return &p.Pod
-}
-
-// InferencePoolWrapper wraps an group "inference.networking.k8s.io" InferencePool.
-type InferencePoolWrapper struct {
-	v1.InferencePool
-}
-
-// MakeInferencePool creates a wrapper for a InferencePool.
-func MakeInferencePool(name string) *InferencePoolWrapper {
-	return &InferencePoolWrapper{
-		v1.InferencePool{
-			ObjectMeta: metav1.ObjectMeta{
-				Name: name,
-			},
-			TypeMeta: metav1.TypeMeta{
-				APIVersion: "inference.networking.k8s.io/v1",
-				Kind:       "InferencePool",
-			},
-			Spec: v1.InferencePoolSpec{
-				TargetPorts: []v1.Port{
-					{Number: 8000},
-				},
-			},
-		},
-	}
-}
-
-func (m *InferencePoolWrapper) Namespace(ns string) *InferencePoolWrapper {
-	m.ObjectMeta.Namespace = ns
-	return m
-}
-
-func (m *InferencePoolWrapper) Selector(selector map[string]string) *InferencePoolWrapper {
-	s := make(map[v1.LabelKey]v1.LabelValue)
-	for k, v := range selector {
-		s[v1.LabelKey(k)] = v1.LabelValue(v)
-	}
-	m.Spec.Selector = v1.LabelSelector{
-		MatchLabels: s,
-	}
-	return m
-}
-
-func (m *InferencePoolWrapper) TargetPorts(p int32) *InferencePoolWrapper {
-	m.Spec.TargetPorts = []v1.Port{{Number: v1.PortNumber(p)}}
-	return m
-}
-
-func (m *InferencePoolWrapper) EndpointPickerRef(name string) *InferencePoolWrapper {
-	m.Spec.EndpointPickerRef = &v1.EndpointPickerRef{Name: v1.ObjectName(name)}
-	return m
-}
-
-// Obj returns the wrapped InferencePool.
-func (m *InferencePoolWrapper) ObjRef() *v1.InferencePool {
-	return &m.InferencePool
 }

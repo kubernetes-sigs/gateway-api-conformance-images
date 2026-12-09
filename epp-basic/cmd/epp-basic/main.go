@@ -21,7 +21,6 @@ import (
 	"os"
 
 	"github.com/spf13/pflag"
-	"k8s.io/apimachinery/pkg/types"
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/log/zap"
 
@@ -41,6 +40,11 @@ func main() {
 	ctrl.SetLogger(zap.New(zap.UseFlagOptions(&zapOpts)))
 	setupLog := ctrl.Log.WithName("setup")
 
+	if err := opts.Validate(); err != nil {
+		setupLog.Error(err, "Invalid flags")
+		os.Exit(1)
+	}
+
 	ctx := ctrl.SetupSignalHandler()
 
 	cfg, err := ctrl.GetConfig()
@@ -49,11 +53,12 @@ func main() {
 		os.Exit(1)
 	}
 
-	ds := datastore.NewDatastore()
+	ds := datastore.NewDatastore(datastore.EndpointPool{
+		Selector:    opts.PodSelector,
+		TargetPorts: opts.TargetPorts,
+	})
 
-	poolNN := types.NamespacedName{Name: opts.PoolName, Namespace: opts.PoolNamespace}
-
-	mgr, err := server.NewDefaultManager(poolNN, cfg)
+	mgr, err := server.NewDefaultManager(opts.PodNamespace, cfg)
 	if err != nil {
 		setupLog.Error(err, "Failed to create controller manager")
 		os.Exit(1)

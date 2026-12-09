@@ -20,6 +20,7 @@ import (
 	"context"
 	"crypto/tls"
 	"fmt"
+	"sync/atomic"
 	"time"
 
 	extProcPb "github.com/envoyproxy/go-control-plane/envoy/service/ext_proc/v3"
@@ -43,27 +44,26 @@ type ExtProcServerRunner struct {
 	GrpcPort       int
 	GrpcHealthPort int
 	Datastore      datastore.Datastore
+
+	pods *controller.PodReconciler
+	// ready is set once the existing pods are loaded and the ext-proc server is about to listen.
+	ready atomic.Bool
 }
 
 // SetupWithManager sets up the runner with the given manager.
 func (r *ExtProcServerRunner) SetupWithManager(mgr ctrl.Manager) error {
-	if err := (&controller.InferencePoolReconciler{
+	r.pods = &controller.PodReconciler{
 		Datastore: r.Datastore,
 		Reader:    mgr.GetClient(),
-	}).SetupWithManager(mgr); err != nil {
-		return fmt.Errorf("failed setting up InferencePoolReconciler - %w", err)
 	}
-
-	if err := (&controller.PodReconciler{
-		Datastore: r.Datastore,
-		Reader:    mgr.GetClient(),
-	}).SetupWithManager(mgr); err != nil {
+	if err := r.pods.SetupWithManager(mgr); err != nil {
 		return fmt.Errorf("failed setting up PodReconciler - %w", err)
 	}
 	return nil
 }
 
 // AsRunnable returns a Runnable that can be used to start the ext-proc gRPC server.
+// SetupWithManager must be called first.
 func (r *ExtProcServerRunner) AsRunnable() manager.Runnable {
 	return manager.RunnableFunc(func(ctx context.Context) error {
 		cert, err := tlsutil.CreateSelfSignedTLSCertificate()
@@ -78,6 +78,13 @@ func (r *ExtProcServerRunner) AsRunnable() manager.Runnable {
 
 		extProcServer := handlers.NewStreamingServer(r.Datastore)
 		extProcPb.RegisterExternalProcessorServer(srv, extProcServer)
+
+		// Load the pods that already exist, so that the health server only reports
+		// SERVING once endpoints can be picked. The listener opens right after.
+		if err := r.pods.SyncPods(ctx); err != nil {
+			return fmt.Errorf("failed to load pods: %w", err)
+		}
+		r.ready.Store(true)
 
 		// Forward to the gRPC runnable.
 		return runnable.GRPCServer("ext-proc", srv, r.GrpcPort).Start(ctx)
@@ -94,14 +101,14 @@ func (r *ExtProcServerRunner) HealthServerRunnable(logger logr.Logger) manager.R
 		healthcheck.SetServingStatus("inference-extension", healthgrpc.HealthCheckResponse_NOT_SERVING)
 		logger.Info("Starting gRPC health server", "port", r.GrpcHealthPort)
 
-		// Flip to SERVING once the pool has been synced into the datastore.
+		// Flip to SERVING once the ext-proc runnable has loaded the pods.
 		go func() {
 			for {
 				select {
 				case <-ctx.Done():
 					return
 				case <-time.After(100 * time.Millisecond):
-					if r.Datastore.PoolHasSynced() {
+					if r.ready.Load() {
 						healthcheck.SetServingStatus("inference-extension", healthgrpc.HealthCheckResponse_SERVING)
 						return
 					}

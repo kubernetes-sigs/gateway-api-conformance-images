@@ -19,7 +19,6 @@ package controller
 import (
 	"context"
 	"fmt"
-	"time"
 
 	corev1 "k8s.io/api/core/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
@@ -41,11 +40,6 @@ type PodReconciler struct {
 
 func (c *PodReconciler) Reconcile(ctx context.Context, req ctrl.Request) (ctrl.Result, error) {
 	logger := log.FromContext(ctx)
-	if !c.Datastore.PoolHasSynced() {
-		logger.V(logutil.VERBOSE).Info("InferencePool not yet synced, requeueing pod reconcile")
-		return ctrl.Result{RequeueAfter: 5 * time.Second}, nil
-	}
-
 	logger.V(logutil.VERBOSE).Info("Pod being reconciled")
 
 	pod := &corev1.Pod{}
@@ -59,6 +53,19 @@ func (c *PodReconciler) Reconcile(ctx context.Context, req ctrl.Request) (ctrl.R
 
 	c.updateDatastore(ctx, pod)
 	return ctrl.Result{}, nil
+}
+
+// SyncPods loads the pods that already exist into the datastore. It does for every
+// pod what Reconcile does for one, without waiting for the pod events to arrive.
+func (c *PodReconciler) SyncPods(ctx context.Context) error {
+	pods := &corev1.PodList{}
+	if err := c.List(ctx, pods); err != nil {
+		return fmt.Errorf("unable to list pods - %w", err)
+	}
+	for i := range pods.Items {
+		c.updateDatastore(ctx, &pods.Items[i])
+	}
+	return nil
 }
 
 func (c *PodReconciler) SetupWithManager(mgr ctrl.Manager) error {

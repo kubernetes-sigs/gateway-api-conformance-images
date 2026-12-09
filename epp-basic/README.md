@@ -7,7 +7,6 @@
 ## Provenance
 
 - Migrated from `kubernetes-sigs/gateway-api-inference-extension` `main` at commit `f6274684049e1fdda587d8adfe6d7f07032c083e` (tracked in [kubernetes-sigs/gateway-api#4919](https://github.com/kubernetes-sigs/gateway-api/issues/4919)).
-- `epp-basic/go.mod` temporarily imports `sigs.k8s.io/gateway-api-inference-extension/api/v1` until `InferencePool` v1 migrates into `kubernetes-sigs/gateway-api`.
 
 ## Core Functions
 
@@ -16,13 +15,21 @@
   - Receive response headers and add a header indicating which endpoint served the request.
 - **Simple Load Balancing**: Performs basic round-robin load balancing across available pods in the target pool.
 
+## Configuration
+
+`epp-basic` does not read `InferencePool` objects. The model server pods it picks from are set with flags:
+
+- `--pod-namespace`: namespace of the model server pods.
+- `--pod-selector`: labels that select them, as comma-separated `key=value` pairs.
+- `--target-ports`: ports they serve on, as a comma-separated list.
+
 ## Conformance Testing Support
 
 `epp-basic` includes two behaviors specifically to support the `InferencePool` conformance test suite.
 
 ### Header-Based Endpoint Filtering
 
-Conformance tests need to steer individual requests to a specific backend pod in order to verify that routing works correctly. When the `test-epp-endpoint-selection` request header is present, `epp-basic` restricts its candidate pool to only the pods whose IP addresses appear in the header (comma-separated). If none of the listed IPs match a known pod, or if the header is absent, `epp-basic` falls back to round-robin across all available pods.
+Conformance tests need to steer individual requests to a specific backend pod in order to verify that routing works correctly. When the `test-epp-endpoint-selection` request header is present, `epp-basic` restricts its candidate pool to only the pods whose IP addresses appear in the header (comma-separated). If none of the listed IPs match a known pod, `epp-basic` responds with HTTP 503. If the header is absent, it uses round-robin across all available pods.
 
 > **Note**: This header is only intended for use in test environments. It should not be present in production traffic.
 

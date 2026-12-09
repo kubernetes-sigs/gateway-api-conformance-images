@@ -20,41 +20,22 @@ import (
 	"fmt"
 
 	corev1 "k8s.io/api/core/v1"
-	"k8s.io/apimachinery/pkg/fields"
-	"k8s.io/apimachinery/pkg/runtime"
-	"k8s.io/apimachinery/pkg/types"
-	utilruntime "k8s.io/apimachinery/pkg/util/runtime"
-	clientgoscheme "k8s.io/client-go/kubernetes/scheme"
 	"k8s.io/client-go/rest"
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/cache"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	metricsserver "sigs.k8s.io/controller-runtime/pkg/metrics/server"
-	v1 "sigs.k8s.io/gateway-api-inference-extension/api/v1" // TODO(gateway-api#4919): Swap to sigs.k8s.io/gateway-api once InferencePool v1 migrates.
 )
 
-var scheme = runtime.NewScheme()
-
-func init() {
-	utilruntime.Must(clientgoscheme.AddToScheme(scheme))
-	utilruntime.Must(v1.Install(scheme))
-}
-
 // defaultManagerOptions returns the default options used to create the manager.
-func defaultManagerOptions(poolNN types.NamespacedName) ctrl.Options {
+func defaultManagerOptions(podNamespace string) ctrl.Options {
 	return ctrl.Options{
-		Scheme: scheme,
 		Cache: cache.Options{
 			ByObject: map[client.Object]cache.ByObject{
 				&corev1.Pod{}: {
 					Namespaces: map[string]cache.Config{
-						poolNN.Namespace: {},
+						podNamespace: {},
 					},
-				},
-				&v1.InferencePool{}: {
-					Namespaces: map[string]cache.Config{poolNN.Namespace: {FieldSelector: fields.SelectorFromSet(fields.Set{
-						"metadata.name": poolNN.Name,
-					})}},
 				},
 			},
 		},
@@ -63,9 +44,9 @@ func defaultManagerOptions(poolNN types.NamespacedName) ctrl.Options {
 	}
 }
 
-// NewDefaultManager creates a new controller manager with default configuration.
-func NewDefaultManager(poolNN types.NamespacedName, restConfig *rest.Config) (ctrl.Manager, error) {
-	manager, err := ctrl.NewManager(restConfig, defaultManagerOptions(poolNN))
+// NewDefaultManager creates a new controller manager that watches pods in the given namespace.
+func NewDefaultManager(podNamespace string, restConfig *rest.Config) (ctrl.Manager, error) {
+	manager, err := ctrl.NewManager(restConfig, defaultManagerOptions(podNamespace))
 	if err != nil {
 		return nil, fmt.Errorf("failed to create controller manager: %v", err)
 	}

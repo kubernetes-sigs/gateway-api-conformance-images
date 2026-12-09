@@ -30,10 +30,8 @@ import (
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/client/fake"
-	v1 "sigs.k8s.io/gateway-api-inference-extension/api/v1" // TODO(gateway-api#4919): Swap to sigs.k8s.io/gateway-api once InferencePool v1 migrates.
 
 	"sigs.k8s.io/gateway-api-conformance-images/epp-basic/pkg/datastore"
-	"sigs.k8s.io/gateway-api-conformance-images/epp-basic/pkg/util/pool"
 	testutil "sigs.k8s.io/gateway-api-conformance-images/epp-basic/pkg/util/testing"
 )
 
@@ -47,7 +45,6 @@ var (
 func TestPodReconciler(t *testing.T) {
 	tests := []struct {
 		name         string
-		pool         *v1.InferencePool
 		existingPods []*corev1.Pod
 		incomingPod  *corev1.Pod
 		wantPods     []*corev1.Pod
@@ -56,16 +53,6 @@ func TestPodReconciler(t *testing.T) {
 		{
 			name:         "Add new pod",
 			existingPods: []*corev1.Pod{basePod1, basePod2},
-			pool: &v1.InferencePool{
-				Spec: v1.InferencePoolSpec{
-					TargetPorts: []v1.Port{{Number: v1.PortNumber(int32(8000))}},
-					Selector: v1.LabelSelector{
-						MatchLabels: map[v1.LabelKey]v1.LabelValue{
-							"some-key": "some-val",
-						},
-					},
-				},
-			},
 			incomingPod: testutil.FromBase(basePod3).
 				Labels(map[string]string{"some-key": "some-val"}).
 				ReadyCondition().ObjRef(),
@@ -74,16 +61,6 @@ func TestPodReconciler(t *testing.T) {
 		{
 			name:         "Update pod1 address",
 			existingPods: []*corev1.Pod{basePod1, basePod2},
-			pool: &v1.InferencePool{
-				Spec: v1.InferencePoolSpec{
-					TargetPorts: []v1.Port{{Number: v1.PortNumber(int32(8000))}},
-					Selector: v1.LabelSelector{
-						MatchLabels: map[v1.LabelKey]v1.LabelValue{
-							"some-key": "some-val",
-						},
-					},
-				},
-			},
 			incomingPod: testutil.FromBase(basePod11).
 				Labels(map[string]string{"some-key": "some-val"}).
 				ReadyCondition().ObjRef(),
@@ -92,16 +69,6 @@ func TestPodReconciler(t *testing.T) {
 		{
 			name:         "Delete pod with DeletionTimestamp",
 			existingPods: []*corev1.Pod{basePod1, basePod2},
-			pool: &v1.InferencePool{
-				Spec: v1.InferencePoolSpec{
-					TargetPorts: []v1.Port{{Number: v1.PortNumber(int32(8000))}},
-					Selector: v1.LabelSelector{
-						MatchLabels: map[v1.LabelKey]v1.LabelValue{
-							"some-key": "some-val",
-						},
-					},
-				},
-			},
 			incomingPod: testutil.FromBase(basePod1).
 				Labels(map[string]string{"some-key": "some-val"}).
 				DeletionTimestamp().
@@ -111,32 +78,12 @@ func TestPodReconciler(t *testing.T) {
 		{
 			name:         "Delete notfound pod",
 			existingPods: []*corev1.Pod{basePod1, basePod2},
-			pool: &v1.InferencePool{
-				Spec: v1.InferencePoolSpec{
-					TargetPorts: []v1.Port{{Number: v1.PortNumber(int32(8000))}},
-					Selector: v1.LabelSelector{
-						MatchLabels: map[v1.LabelKey]v1.LabelValue{
-							"some-key": "some-val",
-						},
-					},
-				},
-			},
-			req:      &ctrl.Request{NamespacedName: types.NamespacedName{Name: "pod1"}},
-			wantPods: []*corev1.Pod{basePod2},
+			req:          &ctrl.Request{NamespacedName: types.NamespacedName{Name: "pod1"}},
+			wantPods:     []*corev1.Pod{basePod2},
 		},
 		{
 			name:         "New pod, not ready, valid selector",
 			existingPods: []*corev1.Pod{basePod1, basePod2},
-			pool: &v1.InferencePool{
-				Spec: v1.InferencePoolSpec{
-					TargetPorts: []v1.Port{{Number: v1.PortNumber(int32(8000))}},
-					Selector: v1.LabelSelector{
-						MatchLabels: map[v1.LabelKey]v1.LabelValue{
-							"some-key": "some-val",
-						},
-					},
-				},
-			},
 			incomingPod: testutil.FromBase(basePod3).
 				Labels(map[string]string{"some-key": "some-val"}).ObjRef(),
 			wantPods: []*corev1.Pod{basePod1, basePod2},
@@ -144,16 +91,6 @@ func TestPodReconciler(t *testing.T) {
 		{
 			name:         "Remove pod that does not match selector",
 			existingPods: []*corev1.Pod{basePod1, basePod2},
-			pool: &v1.InferencePool{
-				Spec: v1.InferencePoolSpec{
-					TargetPorts: []v1.Port{{Number: v1.PortNumber(int32(8000))}},
-					Selector: v1.LabelSelector{
-						MatchLabels: map[v1.LabelKey]v1.LabelValue{
-							"some-key": "some-val",
-						},
-					},
-				},
-			},
 			incomingPod: testutil.FromBase(basePod1).
 				Labels(map[string]string{"some-wrong-key": "some-val"}).
 				ReadyCondition().ObjRef(),
@@ -162,19 +99,8 @@ func TestPodReconciler(t *testing.T) {
 		{
 			name:         "Remove pod that is not ready",
 			existingPods: []*corev1.Pod{basePod1, basePod2},
-			pool: &v1.InferencePool{
-				Spec: v1.InferencePoolSpec{
-					TargetPorts: []v1.Port{{Number: v1.PortNumber(int32(8000))}},
-					Selector: v1.LabelSelector{
-						MatchLabels: map[v1.LabelKey]v1.LabelValue{
-							"some-key": "some-val",
-						},
-					},
-				},
-			},
 			incomingPod: testutil.FromBase(basePod1).
-				Labels(map[string]string{"some-wrong-key": "some-val"}).
-				ReadyCondition().ObjRef(),
+				Labels(map[string]string{"some-key": "some-val"}).ObjRef(),
 			wantPods: []*corev1.Pod{basePod2},
 		},
 	}
@@ -193,8 +119,10 @@ func TestPodReconciler(t *testing.T) {
 				Build()
 
 			// Configure the initial state of the datastore.
-			store := datastore.NewDatastore()
-			_ = store.PoolSet(t.Context(), fakeClient, pool.InferencePoolToEndpointPool(test.pool))
+			store := datastore.NewDatastore(datastore.EndpointPool{
+				Selector:    map[string]string{"some-key": "some-val"},
+				TargetPorts: []int{8000},
+			})
 			for _, pod := range test.existingPods {
 				store.PodUpdateOrAddIfNotExist(t.Context(), pod)
 			}
@@ -205,7 +133,7 @@ func TestPodReconciler(t *testing.T) {
 				test.req = &ctrl.Request{NamespacedName: namespacedName}
 			}
 			if _, err := podReconciler.Reconcile(context.Background(), *test.req); err != nil {
-				t.Errorf("Unexpected InferencePool reconcile error: %v", err)
+				t.Errorf("Unexpected pod reconcile error: %v", err)
 			}
 
 			pods := store.PodList(datastore.AllPodsPredicate)
@@ -218,5 +146,36 @@ func TestPodReconciler(t *testing.T) {
 				t.Errorf("got (%v) != want (%v);", gotPods, test.wantPods)
 			}
 		})
+	}
+}
+
+func TestSyncPods(t *testing.T) {
+	selector := map[string]string{"some-key": "some-val"}
+	scheme := runtime.NewScheme()
+	_ = clientgoscheme.AddToScheme(scheme)
+	fakeClient := fake.NewClientBuilder().
+		WithScheme(scheme).
+		WithObjects(
+			// Ready and selected: the only pod that should be loaded.
+			testutil.FromBase(basePod1).Labels(selector).ReadyCondition().ObjRef(),
+			// Selected but not ready.
+			testutil.FromBase(basePod2).Labels(selector).ObjRef(),
+			// Ready but not selected.
+			testutil.FromBase(basePod3).Labels(map[string]string{"some-wrong-key": "some-val"}).ReadyCondition().ObjRef(),
+		).
+		Build()
+	store := datastore.NewDatastore(datastore.EndpointPool{Selector: selector, TargetPorts: []int{8000}})
+
+	podReconciler := &PodReconciler{Reader: fakeClient, Datastore: store}
+	if err := podReconciler.SyncPods(t.Context()); err != nil {
+		t.Fatalf("SyncPods() error: %v", err)
+	}
+
+	gotPods := []string{}
+	for _, pm := range store.PodList(datastore.AllPodsPredicate) {
+		gotPods = append(gotPods, pm.PodName)
+	}
+	if diff := cmp.Diff([]string{basePod1.Name}, gotPods); diff != "" {
+		t.Errorf("SyncPods() loaded pods mismatch (-want +got):\n%s", diff)
 	}
 }
