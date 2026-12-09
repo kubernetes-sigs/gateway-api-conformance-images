@@ -22,9 +22,6 @@ import (
 	v1 "sigs.k8s.io/gateway-api-inference-extension/api/v1" // TODO(gateway-api#4919): Swap to sigs.k8s.io/gateway-api once InferencePool v1 migrates.
 )
 
-// DefaultTestPort is the standard port used for mock model servers in tests.
-const DefaultTestPort = 8000
-
 // PodWrapper wraps a Pod.
 type PodWrapper struct {
 	corev1.Pod
@@ -49,28 +46,6 @@ func MakePod(podName string) *PodWrapper {
 	}
 }
 
-// Complete sets necessary fields for a Pod to make it not denied by the apiserver.
-// It applies a default container image and ensures the model server port is exposed.
-func (p *PodWrapper) Complete() *PodWrapper {
-	if p.Pod.Namespace == "" {
-		p.Namespace("default")
-	}
-	p.Spec.Containers = []corev1.Container{
-		{
-			Name:  "mock-vllm",
-			Image: "mock-vllm:latest",
-			Ports: []corev1.ContainerPort{
-				{
-					Name:          "http",
-					ContainerPort: DefaultTestPort,
-					Protocol:      corev1.ProtocolTCP,
-				},
-			},
-		},
-	}
-	return p
-}
-
 func (p *PodWrapper) Namespace(ns string) *PodWrapper {
 	p.ObjectMeta.Namespace = ns
 	return p
@@ -88,11 +63,6 @@ func (p *PodWrapper) ReadyCondition() *PodWrapper {
 		Type:   corev1.PodReady,
 		Status: corev1.ConditionTrue,
 	}}
-	return p
-}
-
-func (p *PodWrapper) IP(ip string) *PodWrapper {
-	p.Status.PodIP = ip
 	return p
 }
 

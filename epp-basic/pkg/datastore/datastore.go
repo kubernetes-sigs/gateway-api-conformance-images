@@ -20,10 +20,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"maps"
 	"slices"
 	"strconv"
-	"strings"
 	"sync"
 
 	corev1 "k8s.io/api/core/v1"
@@ -42,7 +40,6 @@ type Endpoint struct {
 	PodName        string
 	Address        string
 	Port           string
-	Labels         map[string]string
 }
 
 type EndpointPool struct {
@@ -54,13 +51,6 @@ type EndpointPool struct {
 var (
 	errPoolNotSynced = errors.New("InferencePool is not initialized in data store")
 	AllPodsPredicate = func(_ *Endpoint) bool { return true }
-)
-
-const (
-	// activePortsAnnotation is used to specify which ports on a pod should be considered
-	// as active for inference traffic. The value should be a comma-separated list of port numbers.
-	// Example: "8000,8001,8002"
-	activePortsAnnotation = "inference.networking.k8s.io/active-ports"
 )
 
 // The datastore is a local cache of relevant data for the given InferencePool (currently all pulled from k8s-api)
@@ -87,25 +77,18 @@ type Datastore interface {
 var _ Datastore = &datastore{}
 
 // NewDatastore creates a new data store.
-func NewDatastore(parentCtx context.Context) Datastore {
+func NewDatastore() Datastore {
 	return &datastore{
-		parentCtx: parentCtx,
-		pool:      nil,
-		mu:        sync.RWMutex{},
-		pods:      &sync.Map{},
+		pool: nil,
+		mu:   sync.RWMutex{},
+		pods: &sync.Map{},
 	}
 }
 
 type datastore struct {
-	parentCtx context.Context
-	mu        sync.RWMutex
-	pool      *EndpointPool
-	pods      *sync.Map
-}
-
-func (ds *datastore) WithEndpointPool(pool *EndpointPool) *datastore {
-	ds.pool = pool
-	return ds
+	mu   sync.RWMutex
+	pool *EndpointPool
+	pods *sync.Map
 }
 
 func (ds *datastore) Clear() {
@@ -192,42 +175,28 @@ func (ds *datastore) PodList(predicate func(*Endpoint) bool) []*Endpoint {
 	return res
 }
 
-func (ds *datastore) PodUpdateOrAddIfNotExist(ctx context.Context, pod *corev1.Pod) bool {
+func (ds *datastore) PodUpdateOrAddIfNotExist(_ context.Context, pod *corev1.Pod) bool {
 	ds.mu.RLock()
 	pool := ds.pool
 	ds.mu.RUnlock()
 
-	return ds.podUpdateOrAddIfNotExist(ctx, pod, pool)
+	return ds.podUpdateOrAddIfNotExist(pod, pool)
 }
 
-func (ds *datastore) podUpdateOrAddIfNotExist(ctx context.Context, pod *corev1.Pod, pool *EndpointPool) bool {
+func (ds *datastore) podUpdateOrAddIfNotExist(pod *corev1.Pod, pool *EndpointPool) bool {
 	if pool == nil {
 		return true
 	}
 
-	labels := make(map[string]string, len(pod.GetLabels()))
-	maps.Copy(labels, pod.GetLabels())
-
 	pods := []*Endpoint{}
-	activePorts := extractActivePorts(pod, pool.TargetPorts)
 	for idx, port := range pool.TargetPorts {
-		if !activePorts.Has(port) {
-			continue
-		}
 		pods = append(pods,
 			&Endpoint{
 				NamespacedName: createEndpointNamespacedName(pod, idx),
 				PodName:        pod.Name,
 				Address:        pod.Status.PodIP,
 				Port:           strconv.Itoa(port),
-				Labels:         labels,
 			})
-	}
-
-	if len(pods) == 0 {
-		logger := log.FromContext(ctx)
-		logger.V(logutil.VERBOSE).Info("No container ports match pool targetPorts, pod will not receive traffic",
-			"pod", pod.Name, "namespace", pod.Namespace, "targetPorts", pool.TargetPorts)
 	}
 
 	result := true
@@ -237,18 +206,6 @@ func (ds *datastore) podUpdateOrAddIfNotExist(ctx context.Context, pod *corev1.P
 			result = false
 		}
 		ds.pods.Store(endpointMetadata.NamespacedName, endpointMetadata)
-	}
-
-	// remove endpoints that are no longer active in the pool
-	for idx, port := range pool.TargetPorts {
-		if activePorts.Has(port) {
-			continue
-		}
-
-		namespacedName := createEndpointNamespacedName(pod, idx)
-		if _, ok := ds.pods.Load(namespacedName); ok {
-			ds.pods.Delete(namespacedName)
-		}
 	}
 
 	return result
@@ -283,7 +240,7 @@ func (ds *datastore) podResyncAll(ctx context.Context, reader client.Reader, poo
 		for idx := range pool.TargetPorts {
 			activeEndpoints.Insert(createEndpointNamespacedName(&pod, idx))
 		}
-		if !ds.podUpdateOrAddIfNotExist(ctx, &pod, pool) {
+		if !ds.podUpdateOrAddIfNotExist(&pod, pool) {
 			logger.V(logutil.DEFAULT).Info("Pod added", "name", namespacedName)
 		} else {
 			logger.V(logutil.DEFAULT).Info("Pod already exists", "name", namespacedName)
@@ -301,27 +258,6 @@ func (ds *datastore) podResyncAll(ctx context.Context, reader client.Reader, poo
 	})
 
 	return nil
-}
-
-// extractActivePorts extracts the active ports from a pod's annotations.
-func extractActivePorts(pod *corev1.Pod, targetPorts []int) sets.Set[int] {
-	allPorts := sets.New(targetPorts...)
-	annotations := pod.GetAnnotations()
-	portsAnnotation, ok := annotations[activePortsAnnotation]
-	if !ok {
-		return allPorts
-	}
-
-	activePorts := sets.New[int]()
-	portStrs := strings.SplitSeq(portsAnnotation, ",")
-	for portStr := range portStrs {
-		var portNum int
-		_, err := fmt.Sscanf(strings.TrimSpace(portStr), "%d", &portNum)
-		if err == nil && portNum > 0 && allPorts.Has(portNum) {
-			activePorts.Insert(portNum)
-		}
-	}
-	return activePorts
 }
 
 // createEndpointNamespacedName creates a namespaced name for an endpoint based on pod and rank index.

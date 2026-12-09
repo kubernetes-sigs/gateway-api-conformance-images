@@ -20,7 +20,6 @@ import (
 	"context"
 	"errors"
 	"io"
-	"net"
 	"sync/atomic"
 
 	configPb "github.com/envoyproxy/go-control-plane/envoy/config/core/v3"
@@ -38,21 +37,18 @@ import (
 
 // Datastore defines the interface required by the server.
 type Datastore interface {
-	PoolGet() (*datastore.EndpointPool, error)
 	PodList(predicate func(*datastore.Endpoint) bool) []*datastore.Endpoint
 }
 
 func NewStreamingServer(datastore Datastore) *StreamingServer {
-	return &StreamingServer{
-		datastore: datastore,
-		picker:    &RoundRobinPicker{},
-	}
+	return &StreamingServer{datastore: datastore}
 }
 
 // StreamingServer implements the Envoy external processing server.
 type StreamingServer struct {
 	datastore Datastore
-	picker    EndpointPicker
+	// rrIndex is the round-robin cursor shared by all streams.
+	rrIndex atomic.Uint64
 }
 
 // RequestContext stores context information during the life time of an HTTP request.
@@ -61,45 +57,6 @@ type RequestContext struct {
 	SelectedPodIP  string
 	Candidates     []*datastore.Endpoint
 	Headers        map[string][]string
-}
-
-// PickRequest contains metadata from the incoming request to guide endpoint selection.
-type PickRequest struct {
-	Headers map[string][]string
-	Body    []byte
-	Model   string
-}
-
-// PickResult holds the selected backend endpoint information.
-type PickResult struct {
-	Endpoint     string            // Primary endpoint (ip:port)
-	Fallbacks    []string          // Optional fallback endpoints
-	MutatedBody  []byte            // If non-nil, replaces the request body forwarded to Envoy
-	ExtraHeaders map[string]string // Additional headers to set on the request
-}
-
-// EndpointPicker defines a strategy for selecting backend inference endpoints.
-type EndpointPicker interface {
-	Pick(ctx context.Context, req *PickRequest, endpoints []*datastore.Endpoint) (*PickResult, error)
-}
-
-// RoundRobinPicker implements a basic round-robin endpoint selection strategy.
-type RoundRobinPicker struct {
-	rrIndex atomic.Uint64
-}
-
-// Pick selects an endpoint based on round-robin ordering.
-func (p *RoundRobinPicker) Pick(_ context.Context, _ *PickRequest, endpoints []*datastore.Endpoint) (*PickResult, error) {
-	if len(endpoints) == 0 {
-		return nil, status.Errorf(codes.Unavailable, "no endpoints available")
-	}
-
-	index := p.rrIndex.Add(1)
-	selectedPod := endpoints[index%uint64(len(endpoints))]
-
-	return &PickResult{
-		Endpoint: net.JoinHostPort(selectedPod.Address, selectedPod.Port),
-	}, nil
 }
 
 const maxRequestBodySize = 10 * 1024 * 1024 // 10MB
@@ -131,7 +88,6 @@ func (s *StreamingServer) Process(srv extProcPb.ExternalProcessor_ProcessServer)
 	logger.Info("Processing new stream")
 
 	reqCtx := &RequestContext{}
-	var body []byte
 	// Request body chunks received while the request headers response is still deferred.
 	var pendingBody []byte
 	var err error
@@ -171,7 +127,7 @@ func (s *StreamingServer) Process(srv extProcPb.ExternalProcessor_ProcessServer)
 
 			var resp *extProcPb.ProcessingResponse
 			if v.RequestHeaders.GetEndOfStream() {
-				err = s.pickEndpoint(ctx, reqCtx, nil)
+				err = s.pickEndpoint(ctx, reqCtx)
 				if status.Code(err) == codes.Unavailable {
 					return sendUnavailable(ctx, srv, err)
 				}
@@ -226,11 +182,10 @@ func (s *StreamingServer) Process(srv extProcPb.ExternalProcessor_ProcessServer)
 
 		case *extProcPb.ProcessingRequest_RequestBody:
 			logger.V(1).Info("Received request body", "endOfStream", v.RequestBody.GetEndOfStream())
-			if len(body)+len(v.RequestBody.GetBody()) > maxRequestBodySize {
-				logger.Error(nil, "Request body size limit exceeded", "limit", maxRequestBodySize, "currentSize", len(body))
+			if len(pendingBody)+len(v.RequestBody.GetBody()) > maxRequestBodySize {
+				logger.Error(nil, "Request body size limit exceeded", "limit", maxRequestBodySize, "currentSize", len(pendingBody))
 				return status.Errorf(codes.ResourceExhausted, "request body size limit of %d bytes exceeded", maxRequestBodySize)
 			}
-			body = append(body, v.RequestBody.GetBody()...)
 			pendingBody = append(pendingBody, v.RequestBody.GetBody()...)
 
 			// Envoy treats a request body response that arrives before the response to the
@@ -243,7 +198,7 @@ func (s *StreamingServer) Process(srv extProcPb.ExternalProcessor_ProcessServer)
 			}
 
 			if v.RequestBody.GetEndOfStream() {
-				err = s.pickEndpoint(ctx, reqCtx, body)
+				err = s.pickEndpoint(ctx, reqCtx)
 				if status.Code(err) == codes.Unavailable {
 					return sendUnavailable(ctx, srv, err)
 				}
@@ -251,7 +206,6 @@ func (s *StreamingServer) Process(srv extProcPb.ExternalProcessor_ProcessServer)
 					logger.Error(err, "Failed to pick endpoint")
 					return status.Errorf(codes.Internal, "internal error: %v", err)
 				}
-				body = nil
 
 				if headersDeferred {
 					headerResp := &extProcPb.ProcessingResponse{

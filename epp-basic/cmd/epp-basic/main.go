@@ -18,17 +18,13 @@ package main
 
 import (
 	"flag"
-	"fmt"
 	"os"
 
 	"github.com/spf13/pflag"
-	"k8s.io/apimachinery/pkg/runtime/schema"
 	"k8s.io/apimachinery/pkg/types"
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/log/zap"
-	metricsserver "sigs.k8s.io/controller-runtime/pkg/metrics/server"
 
-	"sigs.k8s.io/gateway-api-conformance-images/epp-basic/pkg/common"
 	"sigs.k8s.io/gateway-api-conformance-images/epp-basic/pkg/datastore"
 	"sigs.k8s.io/gateway-api-conformance-images/epp-basic/pkg/server"
 )
@@ -45,15 +41,6 @@ func main() {
 	ctrl.SetLogger(zap.New(zap.UseFlagOptions(&zapOpts)))
 	setupLog := ctrl.Log.WithName("setup")
 
-	if err := opts.Complete(); err != nil {
-		setupLog.Error(err, "Failed to complete options")
-		os.Exit(1)
-	}
-	if err := opts.Validate(); err != nil {
-		setupLog.Error(err, "Failed to validate options")
-		os.Exit(1)
-	}
-
 	ctx := ctrl.SetupSignalHandler()
 
 	cfg, err := ctrl.GetConfig()
@@ -62,21 +49,11 @@ func main() {
 		os.Exit(1)
 	}
 
-	ds := datastore.NewDatastore(ctx)
+	ds := datastore.NewDatastore()
 
-	gknn := common.GKNN{
-		NamespacedName: types.NamespacedName{Name: opts.PoolName, Namespace: opts.PoolNamespace},
-		GroupKind: schema.GroupKind{
-			Group: opts.PoolGroup,
-			Kind:  "InferencePool",
-		},
-	}
+	poolNN := types.NamespacedName{Name: opts.PoolName, Namespace: opts.PoolNamespace}
 
-	metricsServerOptions := metricsserver.Options{
-		BindAddress: fmt.Sprintf(":%d", opts.MetricsPort),
-	}
-
-	mgr, err := server.NewDefaultManager(server.NewControllerConfig(true), gknn, cfg, metricsServerOptions)
+	mgr, err := server.NewDefaultManager(poolNN, cfg)
 	if err != nil {
 		setupLog.Error(err, "Failed to create controller manager")
 		os.Exit(1)
@@ -85,10 +62,7 @@ func main() {
 	runner := &server.ExtProcServerRunner{
 		GrpcPort:       opts.GRPCPort,
 		GrpcHealthPort: opts.GRPCHealthPort,
-		GKNN:           gknn,
 		Datastore:      ds,
-		HealthChecking: opts.HealthChecking,
-		SecureServing:  opts.SecureServing,
 	}
 
 	if err := runner.SetupWithManager(mgr); err != nil {
@@ -96,7 +70,7 @@ func main() {
 		os.Exit(1)
 	}
 
-	if err := mgr.Add(runner.AsRunnable(setupLog)); err != nil {
+	if err := mgr.Add(runner.AsRunnable()); err != nil {
 		setupLog.Error(err, "Failed to add runner to manager")
 		os.Exit(1)
 	}

@@ -102,7 +102,7 @@ func TestInferencePoolReconciler(t *testing.T) {
 	req := ctrl.Request{NamespacedName: namespacedName}
 	ctx := context.Background()
 
-	ds := datastore.NewDatastore(ctx)
+	ds := datastore.NewDatastore()
 	inferencePoolReconciler := &InferencePoolReconciler{Reader: fakeClient, Datastore: ds}
 
 	// Step 1: Inception, only ready pods matching pool1 are added to the store.

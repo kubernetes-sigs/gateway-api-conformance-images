@@ -22,6 +22,7 @@ import (
 	corev1 "k8s.io/api/core/v1"
 	"k8s.io/apimachinery/pkg/fields"
 	"k8s.io/apimachinery/pkg/runtime"
+	"k8s.io/apimachinery/pkg/types"
 	utilruntime "k8s.io/apimachinery/pkg/util/runtime"
 	clientgoscheme "k8s.io/client-go/kubernetes/scheme"
 	"k8s.io/client-go/rest"
@@ -30,8 +31,6 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	metricsserver "sigs.k8s.io/controller-runtime/pkg/metrics/server"
 	v1 "sigs.k8s.io/gateway-api-inference-extension/api/v1" // TODO(gateway-api#4919): Swap to sigs.k8s.io/gateway-api once InferencePool v1 migrates.
-
-	"sigs.k8s.io/gateway-api-conformance-images/epp-basic/pkg/common"
 )
 
 var scheme = runtime.NewScheme()
@@ -42,40 +41,31 @@ func init() {
 }
 
 // defaultManagerOptions returns the default options used to create the manager.
-func defaultManagerOptions(cfg ControllerConfig, gknn common.GKNN, metricsServerOptions metricsserver.Options) ctrl.Options {
-	opt := ctrl.Options{
+func defaultManagerOptions(poolNN types.NamespacedName) ctrl.Options {
+	return ctrl.Options{
 		Scheme: scheme,
 		Cache: cache.Options{
 			ByObject: map[client.Object]cache.ByObject{
 				&corev1.Pod{}: {
 					Namespaces: map[string]cache.Config{
-						gknn.Namespace: {},
+						poolNN.Namespace: {},
 					},
+				},
+				&v1.InferencePool{}: {
+					Namespaces: map[string]cache.Config{poolNN.Namespace: {FieldSelector: fields.SelectorFromSet(fields.Set{
+						"metadata.name": poolNN.Name,
+					})}},
 				},
 			},
 		},
-		Metrics: metricsServerOptions,
+		// Nothing scrapes epp-basic, so the metrics endpoint stays off.
+		Metrics: metricsserver.Options{BindAddress: "0"},
 	}
-	if cfg.startCrdReconcilers {
-		opt.Cache.ByObject[&v1.InferencePool{}] = cache.ByObject{
-			Namespaces: map[string]cache.Config{gknn.Namespace: {FieldSelector: fields.SelectorFromSet(fields.Set{
-				"metadata.name": gknn.Name,
-			})}},
-		}
-	}
-	return opt
 }
 
 // NewDefaultManager creates a new controller manager with default configuration.
-// Optional override functions can be passed to customize the manager options (e.g., for testing).
-func NewDefaultManager(controllerCfg ControllerConfig, gknn common.GKNN, restConfig *rest.Config, metricsServerOptions metricsserver.Options, overrides ...func(*ctrl.Options)) (ctrl.Manager, error) {
-	opt := defaultManagerOptions(controllerCfg, gknn, metricsServerOptions)
-
-	for _, override := range overrides {
-		override(&opt)
-	}
-
-	manager, err := ctrl.NewManager(restConfig, opt)
+func NewDefaultManager(poolNN types.NamespacedName, restConfig *rest.Config) (ctrl.Manager, error) {
+	manager, err := ctrl.NewManager(restConfig, defaultManagerOptions(poolNN))
 	if err != nil {
 		return nil, fmt.Errorf("failed to create controller manager: %v", err)
 	}

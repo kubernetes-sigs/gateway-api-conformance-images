@@ -142,26 +142,16 @@ func (s *StreamingServer) handleRequestHeaders(
 	return nil
 }
 
-func (s *StreamingServer) pickEndpoint(ctx context.Context, reqCtx *RequestContext, body []byte) error {
-	logger := log.FromContext(ctx)
-
-	pickReq := &PickRequest{
-		Headers: reqCtx.Headers,
-		Body:    body,
+// pickEndpoint selects one of the candidates in round-robin order.
+func (s *StreamingServer) pickEndpoint(ctx context.Context, reqCtx *RequestContext) error {
+	if len(reqCtx.Candidates) == 0 {
+		return status.Errorf(codes.Unavailable, "no endpoints available")
 	}
 
-	res, err := s.picker.Pick(ctx, pickReq, reqCtx.Candidates)
-	if err != nil {
-		return err
-	}
+	selected := reqCtx.Candidates[s.rrIndex.Add(1)%uint64(len(reqCtx.Candidates))]
+	reqCtx.TargetEndpoint = net.JoinHostPort(selected.Address, selected.Port)
+	reqCtx.SelectedPodIP = selected.Address
 
-	reqCtx.TargetEndpoint = res.Endpoint
-	if host, _, err := net.SplitHostPort(res.Endpoint); err == nil {
-		reqCtx.SelectedPodIP = host
-	} else {
-		reqCtx.SelectedPodIP = res.Endpoint
-	}
-
-	logger.V(4).Info("Selected endpoint", "podIP", reqCtx.SelectedPodIP, "endpoint", reqCtx.TargetEndpoint)
+	log.FromContext(ctx).V(4).Info("Selected endpoint", "podIP", reqCtx.SelectedPodIP, "endpoint", reqCtx.TargetEndpoint)
 	return nil
 }

@@ -19,39 +19,16 @@ package server_test
 import (
 	"testing"
 
-	"sigs.k8s.io/controller-runtime/pkg/manager"
-
-	logutil "sigs.k8s.io/gateway-api-conformance-images/epp-basic/pkg/common/observability/logging"
 	"sigs.k8s.io/gateway-api-conformance-images/epp-basic/pkg/server"
 )
 
-func TestRunnable(t *testing.T) {
-	// Make sure AsRunnable() does not use leader election.
-	runner := server.NewDefaultExtProcServerRunner().AsRunnable(logutil.NewTestLogger())
-	r, ok := runner.(manager.LeaderElectionRunnable)
-	if !ok {
-		t.Fatal("runner is not LeaderElectionRunnable")
-	}
-	if r.NeedLeaderElection() {
-		t.Error("runner returned NeedLeaderElection = true, expected false")
-	}
-}
-
-func TestNewDefaultExtProcServerRunnerAppliesOptionDefaults(t *testing.T) {
+func TestNewOptionsDefaults(t *testing.T) {
 	opts := server.NewOptions()
-	runner := server.NewDefaultExtProcServerRunner()
 
-	if runner.GrpcPort != opts.GRPCPort {
-		t.Errorf("GrpcPort = %d, want %d", runner.GrpcPort, opts.GRPCPort)
+	if opts.GRPCPort != server.DefaultGrpcPort {
+		t.Errorf("GRPCPort = %d, want %d", opts.GRPCPort, server.DefaultGrpcPort)
 	}
-	if runner.GrpcHealthPort != opts.GRPCHealthPort {
-		t.Errorf("GrpcHealthPort = %d, want %d", runner.GrpcHealthPort, opts.GRPCHealthPort)
-	}
-	if runner.HealthChecking != opts.HealthChecking {
-		t.Errorf("HealthChecking = %t, want %t", runner.HealthChecking, opts.HealthChecking)
-	}
-	// SecureServing defaults to true, so a runner built from the defaults must serve TLS.
-	if runner.SecureServing != opts.SecureServing {
-		t.Errorf("SecureServing = %t, want %t", runner.SecureServing, opts.SecureServing)
+	if opts.GRPCHealthPort != server.DefaultGrpcHealthPort {
+		t.Errorf("GRPCHealthPort = %d, want %d", opts.GRPCHealthPort, server.DefaultGrpcHealthPort)
 	}
 }
