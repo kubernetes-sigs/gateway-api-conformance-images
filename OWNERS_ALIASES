@@ -14,6 +14,11 @@ aliases:
     - robscott
     - youngnick
 
+  gateway-api-ai-leads:
+    - bexxmodd
+    - kflynn
+    - nirrozenbaum
+
   gateway-api-conformance-approvers:
     - LiorLieberman
     - snorwin
