@@ -4,6 +4,7 @@ updates:
     directories:
     - "/"
     - "/epp-basic"
+    - "/ext-authz-basic"
     schedule:
       interval: "weekly"
     labels:
