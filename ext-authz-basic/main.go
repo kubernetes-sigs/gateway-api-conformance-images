@@ -16,8 +16,8 @@ limitations under the License.
 
 // ext-authz-basic is a stateless external authorization server for
 // conformance tests. It serves the Envoy ext_authz gRPC API and the HTTP
-// ext_authz protocol, and allows a request only when one of its request
-// headers matches one of the configured rules.
+// ext_authz protocol, and allows a request only when its headers match one
+// of the configured rules.
 package main
 
 import (
@@ -46,43 +46,97 @@ const (
 	resultValue  = "allowed"
 )
 
-// rule allows a request whose header has one of values.
-type rule struct {
-	header string // lower case
+// term matches a request that has the header, with every value of it one of
+// values.
+type term struct {
+	header string
 	values []string
 }
 
-// parseRules parses "name=v1,v2;name2=v3". A request is allowed when any
-// rule matches (OR across rules and values).
+// rule matches a request when all of its terms match.
+type rule []term
+
+// parseRules parses rules separated by ";". A rule is one or more terms
+// joined by "&", and a term is "name=value[,value]". A request is allowed
+// when any rule matches.
 func parseRules(s string) ([]rule, error) {
 	var rules []rule
 	for part := range strings.SplitSeq(s, ";") {
-		part = strings.TrimSpace(part)
-		if part == "" {
+		if strings.TrimSpace(part) == "" {
 			continue
 		}
-		name, vals, ok := strings.Cut(part, "=")
-		name = strings.ToLower(strings.TrimSpace(name))
-		if !ok || name == "" || strings.TrimSpace(vals) == "" {
-			return nil, fmt.Errorf("invalid rule %q, want name=value[,value]", part)
-		}
-		r := rule{header: name}
-		for v := range strings.SplitSeq(vals, ",") {
-			r.values = append(r.values, strings.TrimSpace(v))
+		var r rule
+		for t := range strings.SplitSeq(part, "&") {
+			name, vals, ok := strings.Cut(t, "=")
+			name = strings.TrimSpace(name)
+			if !ok || name == "" {
+				return nil, fmt.Errorf("invalid term %q, want name=value[,value]", t)
+			}
+			tm := term{header: name}
+			for v := range strings.SplitSeq(vals, ",") {
+				v = strings.TrimSpace(v)
+				// A trailing or doubled comma is a typo, not a value to allow.
+				if v == "" {
+					return nil, fmt.Errorf("empty value in term %q", t)
+				}
+				tm.values = append(tm.values, v)
+			}
+			r = append(r, tm)
 		}
 		rules = append(rules, r)
 	}
 	return rules, nil
 }
 
-// allowed reports whether a header returned by get matches any rule.
-func allowed(rules []rule, get func(name string) string) bool {
+// allowed reports whether any rule matches. get returns every value of a
+// header, matching its name case-insensitively, and nothing when the request
+// does not have it.
+func allowed(rules []rule, get func(name string) []string) bool {
 	for _, r := range rules {
-		if slices.Contains(r.values, get(r.header)) {
+		if r.matches(get) {
 			return true
 		}
 	}
 	return false
+}
+
+func (r rule) matches(get func(name string) []string) bool {
+	for _, t := range r {
+		got := get(t.header)
+		if len(got) == 0 {
+			return false
+		}
+		for _, v := range got {
+			if !slices.Contains(t.values, v) {
+				return false
+			}
+		}
+	}
+	return true
+}
+
+// grpcHeaders looks up the request headers of a CheckRequest. Envoy sends
+// them in the headers map, or in header_map when encode_raw_headers is set.
+func grpcHeaders(req *authv3.AttributeContext_HttpRequest) func(name string) []string {
+	return func(name string) []string {
+		var vals []string
+		for k, v := range req.GetHeaders() {
+			if strings.EqualFold(k, name) {
+				vals = append(vals, v)
+			}
+		}
+		for _, h := range req.GetHeaderMap().GetHeaders() {
+			if !strings.EqualFold(h.GetKey(), name) {
+				continue
+			}
+			if raw := h.GetRawValue(); len(raw) > 0 {
+				vals = append(vals, string(raw))
+			} else {
+				vals = append(vals, h.GetValue())
+			}
+		}
+		return vals
+	}
 }
 
 type grpcServer struct {
@@ -91,9 +145,7 @@ type grpcServer struct {
 }
 
 func (s *grpcServer) Check(_ context.Context, req *authv3.CheckRequest) (*authv3.CheckResponse, error) {
-	// Envoy sends header names in lower case.
-	headers := req.GetAttributes().GetRequest().GetHttp().GetHeaders()
-	if !allowed(s.rules, func(name string) string { return headers[name] }) {
+	if !allowed(s.rules, grpcHeaders(req.GetAttributes().GetRequest().GetHttp())) {
 		return &authv3.CheckResponse{
 			Status: &status.Status{Code: int32(code.Code_PERMISSION_DENIED)},
 			HttpResponse: &authv3.CheckResponse_DeniedResponse{DeniedResponse: &authv3.DeniedHttpResponse{
@@ -113,7 +165,7 @@ func (s *grpcServer) Check(_ context.Context, req *authv3.CheckRequest) (*authv3
 // the request, anything else denies it.
 func httpHandler(rules []rule) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if !allowed(rules, r.Header.Get) {
+		if !allowed(rules, r.Header.Values) {
 			w.WriteHeader(http.StatusForbidden)
 			return
 		}
