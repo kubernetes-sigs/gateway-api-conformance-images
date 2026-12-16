@@ -21,6 +21,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 
@@ -91,7 +92,8 @@ func grpcCheck(rawHeaders bool) check {
 			t.Errorf("denied status = %v, want 403", resp.GetDeniedResponse().GetStatus())
 		}
 		var result string
-		for _, o := range resp.GetOkResponse().GetHeaders() {
+		// Read the denied response too, so a 403 that carries the header fails.
+		for _, o := range slices.Concat(resp.GetOkResponse().GetHeaders(), resp.GetDeniedResponse().GetHeaders()) {
 			if o.GetHeader().GetKey() == resultHeader {
 				result = o.GetHeader().GetValue()
 			}
