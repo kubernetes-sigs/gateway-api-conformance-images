@@ -7,6 +7,7 @@
 ## Provenance
 
 - Migrated from `kubernetes-sigs/gateway-api-inference-extension` `main` at commit `f6274684049e1fdda587d8adfe6d7f07032c083e` (tracked in [kubernetes-sigs/gateway-api#4919](https://github.com/kubernetes-sigs/gateway-api/issues/4919)).
+- Git history was not imported during the cross-repository migration; see [`cmd/lwepp`](https://github.com/kubernetes-sigs/gateway-api-inference-extension/tree/f6274684049e1fdda587d8adfe6d7f07032c083e/cmd/lwepp) and [`pkg/lwepp`](https://github.com/kubernetes-sigs/gateway-api-inference-extension/tree/f6274684049e1fdda587d8adfe6d7f07032c083e/pkg/lwepp) in `kubernetes-sigs/gateway-api-inference-extension` for historical commits.
 
 ## Core Functions
 
