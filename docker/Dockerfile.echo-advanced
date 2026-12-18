@@ -1,1 +1,1 @@
-FROM docker.io/istio/app:1.30.8
+FROM docker.io/istio/app:1.32.1
