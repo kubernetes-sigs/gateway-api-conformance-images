@@ -105,9 +105,11 @@ func (s *StreamingServer) handleResponseHeaders(ctx context.Context, fullReq *ex
 	return resp
 }
 
-// isDataPlaneOwnedHeader reports whether the data plane owns a response header: pseudo-headers,
-// x-envoy- headers, which Envoy does not let ext_proc set, and the framing headers content-length
-// and transfer-encoding, which describe the body as the data plane forwards it.
+// isDataPlaneOwnedHeader reports whether the data plane owns a response header. Pseudo-headers
+// such as :status belong to the data plane. x-envoy- headers are Envoy-internal, and Envoy's
+// default header mutation rules reject ext_proc attempts to modify them. content-length and
+// transfer-encoding are framing headers that describe the response body as the data plane
+// forwards it. None of these should be copied back into set_headers.
 func isDataPlaneOwnedHeader(key string) bool {
 	key = strings.ToLower(key)
 	return strings.HasPrefix(key, ":") || strings.HasPrefix(key, "x-envoy-") ||

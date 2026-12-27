@@ -125,10 +125,10 @@ func TestHandleResponseHeaders_DoesNotRewriteRepeatedOrDataPlaneHeaders(t *testi
 			Headers: &envoyCorev3.HeaderMap{
 				Headers: []*envoyCorev3.HeaderValue{
 					{Key: ":status", RawValue: []byte("200")},
-					{Key: "content-length", RawValue: []byte("42")},
-					{Key: "transfer-encoding", RawValue: []byte("chunked")},
-					{Key: "x-envoy-upstream-service-time", RawValue: []byte("3")},
-					{Key: "set-cookie", RawValue: []byte("a=1")},
+					{Key: "Content-Length", RawValue: []byte("42")},
+					{Key: "Transfer-Encoding", RawValue: []byte("chunked")},
+					{Key: "X-Envoy-Upstream-Service-Time", RawValue: []byte("3")},
+					{Key: "Set-Cookie", RawValue: []byte("a=1")},
 					{Key: "x-custom-header", RawValue: []byte("custom-value")},
 					{Key: "set-cookie", RawValue: []byte("b=2")},
 				},
@@ -145,4 +145,28 @@ func TestHandleResponseHeaders_DoesNotRewriteRepeatedOrDataPlaneHeaders(t *testi
 		gotKeys = append(gotKeys, h.GetHeader().GetKey())
 	}
 	assert.Equal(t, []string{metadata.ConformanceTestResultHeader, "x-went-into-resp-headers", "x-custom-header"}, gotKeys)
+	assert.Equal(t, "custom-value", string(setHeaders[2].GetHeader().GetRawValue()))
+}
+
+func TestIsDataPlaneOwnedHeader(t *testing.T) {
+	tests := []struct {
+		key  string
+		want bool
+	}{
+		{key: ":status", want: true},
+		{key: "x-envoy-upstream-service-time", want: true},
+		{key: "X-Envoy-Foo", want: true},
+		{key: "content-length", want: true},
+		{key: "Content-Length", want: true},
+		{key: "transfer-encoding", want: true},
+		{key: "Transfer-Encoding", want: true},
+		{key: "content-type", want: false},
+		{key: "x-custom-header", want: false},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.key, func(t *testing.T) {
+			assert.Equal(t, tt.want, isDataPlaneOwnedHeader(tt.key))
+		})
+	}
 }
