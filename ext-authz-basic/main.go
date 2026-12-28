@@ -37,6 +37,8 @@ import (
 	"google.golang.org/genproto/googleapis/rpc/code"
 	"google.golang.org/genproto/googleapis/rpc/status"
 	"google.golang.org/grpc"
+	"google.golang.org/grpc/health"
+	healthgrpc "google.golang.org/grpc/health/grpc_health_v1"
 )
 
 const (
@@ -174,11 +176,49 @@ func httpHandler(rules []rule) http.Handler {
 	})
 }
 
+// healthHandler serves HTTP liveness (/healthz) and readiness (/readyz) probes
+// on a dedicated port so probe paths cannot bypass HTTP ext_authz rules.
+func healthHandler() http.Handler {
+	mux := http.NewServeMux()
+	ok := func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusOK)
+		_, _ = w.Write([]byte("OK"))
+	}
+	mux.HandleFunc("GET /healthz", ok)
+	mux.HandleFunc("GET /readyz", ok)
+	return mux
+}
+
+// newGRPCServer creates a gRPC server with Envoy ext_authz and gRPC health registered.
+func newGRPCServer(rules []rule) *grpc.Server {
+	gs := grpc.NewServer()
+	authv3.RegisterAuthorizationServer(gs, &grpcServer{rules: rules})
+
+	hs := health.NewServer()
+	hs.SetServingStatus("", healthgrpc.HealthCheckResponse_SERVING)
+	hs.SetServingStatus(authv3.Authorization_ServiceDesc.ServiceName, healthgrpc.HealthCheckResponse_SERVING)
+	healthgrpc.RegisterHealthServer(gs, hs)
+	return gs
+}
+
 func getenv(key, def string) string {
 	if v := os.Getenv(key); v != "" {
 		return v
 	}
 	return def
+}
+
+func listen(port string) net.Listener {
+	lis, err := (&net.ListenConfig{}).Listen(context.Background(), "tcp", ":"+port)
+	if err != nil {
+		log.Fatal(err)
+	}
+	return lis
+}
+
+func serveHTTP(lis net.Listener, h http.Handler) error {
+	srv := &http.Server{Handler: h, ReadHeaderTimeout: 10 * time.Second}
+	return srv.Serve(lis)
 }
 
 func main() {
@@ -188,18 +228,12 @@ func main() {
 	}
 	log.Printf("allow rules: %+v", rules)
 
-	lis, err := (&net.ListenConfig{}).Listen(context.Background(), "tcp", ":"+getenv("GRPC_PORT", "9001"))
-	if err != nil {
-		log.Fatal(err)
-	}
-	gs := grpc.NewServer()
-	authv3.RegisterAuthorizationServer(gs, &grpcServer{rules: rules})
-	go func() { log.Fatal(gs.Serve(lis)) }()
+	// Bind authz listeners before health so probes succeed only once both are listening.
+	grpcLis := listen(getenv("GRPC_PORT", "9001"))
+	httpLis := listen(getenv("HTTP_PORT", "9002"))
+	healthLis := listen(getenv("HEALTH_PORT", "9003"))
 
-	hs := &http.Server{
-		Addr:              ":" + getenv("HTTP_PORT", "9002"),
-		Handler:           httpHandler(rules),
-		ReadHeaderTimeout: 10 * time.Second,
-	}
-	log.Fatal(hs.ListenAndServe())
+	go func() { log.Fatal(newGRPCServer(rules).Serve(grpcLis)) }()
+	go func() { log.Fatal(serveHTTP(httpLis, httpHandler(rules))) }()
+	log.Fatal(serveHTTP(healthLis, healthHandler()))
 }
