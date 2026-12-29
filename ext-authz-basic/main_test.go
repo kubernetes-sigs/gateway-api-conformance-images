@@ -18,6 +18,7 @@ package main
 
 import (
 	"context"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"reflect"
@@ -29,6 +30,9 @@ import (
 	authv3 "github.com/envoyproxy/go-control-plane/envoy/service/auth/v3"
 	typev3 "github.com/envoyproxy/go-control-plane/envoy/type/v3"
 	"google.golang.org/genproto/googleapis/rpc/code"
+	"google.golang.org/grpc"
+	"google.golang.org/grpc/credentials/insecure"
+	healthgrpc "google.golang.org/grpc/health/grpc_health_v1"
 )
 
 // Mirrors the KAN ExternalAuth tests: allow initialize, and tools/call only
@@ -166,5 +170,93 @@ func TestParseRules(t *testing.T) {
 	}
 	if err != nil || !reflect.DeepEqual(got, want) {
 		t.Errorf("parseRules = %+v, %v; want %+v", got, err, want)
+	}
+}
+
+func TestHealthHandler(t *testing.T) {
+	h := healthHandler()
+	tests := []struct {
+		name, method, path string
+		wantStatus         int
+		wantBody           string
+	}{
+		{"healthz", http.MethodGet, "/healthz", http.StatusOK, "OK"},
+		{"healthz_head", http.MethodHead, "/healthz", http.StatusOK, ""},
+		{"readyz", http.MethodGet, "/readyz", http.StatusOK, "OK"},
+		{"unknown_path", http.MethodGet, "/other", http.StatusNotFound, ""},
+		{"post_healthz", http.MethodPost, "/healthz", http.StatusMethodNotAllowed, ""},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			rec := httptest.NewRecorder()
+			h.ServeHTTP(rec, httptest.NewRequestWithContext(t.Context(), tc.method, tc.path, nil))
+			if rec.Code != tc.wantStatus {
+				t.Errorf("healthHandler().ServeHTTP(%s %s) status = %d, want %d", tc.method, tc.path, rec.Code, tc.wantStatus)
+			}
+			if tc.wantBody != "" && rec.Body.String() != tc.wantBody {
+				t.Errorf("healthHandler().ServeHTTP(%s %s) body = %q, want %q", tc.method, tc.path, rec.Body.String(), tc.wantBody)
+			}
+		})
+	}
+}
+
+func TestHTTPAuthzDeniesHealthPaths(t *testing.T) {
+	rules, err := parseRules(testRules)
+	if err != nil {
+		t.Fatalf("parseRules(%q) failed: %v", testRules, err)
+	}
+	h := httpHandler(rules)
+	for _, path := range []string{"/healthz", "/readyz"} {
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, httptest.NewRequestWithContext(t.Context(), http.MethodGet, path, nil))
+		if rec.Code != http.StatusForbidden {
+			t.Errorf("httpHandler.ServeHTTP(GET %s) status = %d, want %d", path, rec.Code, http.StatusForbidden)
+		}
+	}
+}
+
+func TestGRPCHealth(t *testing.T) {
+	rules, err := parseRules(testRules)
+	if err != nil {
+		t.Fatalf("parseRules(%q) failed: %v", testRules, err)
+	}
+	lis, err := (&net.ListenConfig{}).Listen(t.Context(), "tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatalf("Listen() failed: %v", err)
+	}
+	gs := newGRPCServer(rules)
+	go func() { _ = gs.Serve(lis) }()
+	t.Cleanup(gs.Stop)
+
+	conn, err := grpc.NewClient(lis.Addr().String(), grpc.WithTransportCredentials(insecure.NewCredentials()))
+	if err != nil {
+		t.Fatalf("grpc.NewClient() failed: %v", err)
+	}
+	t.Cleanup(func() { _ = conn.Close() })
+
+	hc := healthgrpc.NewHealthClient(conn)
+	for _, svc := range []string{"", authv3.Authorization_ServiceDesc.ServiceName} {
+		resp, checkErr := hc.Check(t.Context(), &healthgrpc.HealthCheckRequest{Service: svc})
+		if checkErr != nil {
+			t.Fatalf("Health.Check(%q) failed: %v", svc, checkErr)
+		}
+		if got, want := resp.GetStatus(), healthgrpc.HealthCheckResponse_SERVING; got != want {
+			t.Errorf("Health.Check(%q) = %v, want %v", svc, got, want)
+		}
+	}
+
+	ac := authv3.NewAuthorizationClient(conn)
+	authResp, err := ac.Check(t.Context(), &authv3.CheckRequest{
+		Attributes: &authv3.AttributeContext{
+			Request: &authv3.AttributeContext_Request{
+				Http: &authv3.AttributeContext_HttpRequest{Headers: map[string]string{"mcp-method": "initialize"}},
+			},
+		},
+	})
+	if err != nil {
+		t.Fatalf("Authorization.Check(initialize) failed: %v", err)
+	}
+	if got, want := authResp.GetStatus().GetCode(), int32(code.Code_OK); got != want {
+		t.Errorf("Authorization.Check(initialize) status = %d, want %d", got, want)
 	}
 }
