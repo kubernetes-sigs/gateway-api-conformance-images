@@ -22,6 +22,7 @@ To release a new image:
      docker pull registry.k8s.io/gateway-api/conformance/echo-basic:${RELEASE_TAG}
      docker pull registry.k8s.io/gateway-api/conformance/echo-advanced:${RELEASE_TAG}
      docker pull registry.k8s.io/gateway-api/conformance/epp-basic:${RELEASE_TAG}
+     docker pull registry.k8s.io/gateway-api/conformance/ext-authz-basic:${RELEASE_TAG}
      ```
 
 **Notes**:

@@ -95,3 +95,14 @@ docker buildx build \
   ${DOCKER_PUSH_FLAG} \
   -f docker/Dockerfile.epp-basic \
   .
+
+
+echo "Building and pushing ext-authz-basic image ...${BUILDX_PLATFORMS}"
+
+docker buildx build \
+  -t "${REGISTRY}/conformance/ext-authz-basic:${GIT_TAG}" \
+  -t "${REGISTRY}/conformance/ext-authz-basic:${VERSION_TAG}" \
+  --platform "${BUILDX_PLATFORMS}" \
+  ${DOCKER_PUSH_FLAG} \
+  -f docker/Dockerfile.ext-authz-basic \
+  .
