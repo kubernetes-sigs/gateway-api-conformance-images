@@ -31,8 +31,6 @@ RUN GOOS=${TARGETOS:-linux} GOARCH=${TARGETARCH:-amd64} go build -trimpath -ldfl
 # Use distroless as minimal base image to package the binary
 # Refer to https://github.com/GoogleContainerTools/distroless for more details
 FROM gcr.io/distroless/static:nonroot
-WORKDIR /
 COPY --from=builder /epp-basic /epp-basic
-USER nonroot:nonroot
 
 ENTRYPOINT ["/epp-basic"]

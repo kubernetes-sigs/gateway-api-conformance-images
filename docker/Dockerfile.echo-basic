@@ -28,8 +28,6 @@ RUN go build -trimpath -ldflags="-buildid= -s -w" -o /echo-basic ./echo-basic/
 # Use distroless as minimal base image to package the binary
 # Refer to https://github.com/GoogleContainerTools/distroless for more details
 FROM gcr.io/distroless/static:nonroot
-WORKDIR /
 COPY --from=builder /echo-basic /echo-basic
-USER nonroot:nonroot
 
 ENTRYPOINT ["/echo-basic"]
