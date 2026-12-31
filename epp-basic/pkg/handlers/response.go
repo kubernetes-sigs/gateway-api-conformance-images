@@ -18,6 +18,7 @@ package handlers
 
 import (
 	"context"
+	"strings"
 
 	configPb "github.com/envoyproxy/go-control-plane/envoy/config/core/v3"
 	extProcPb "github.com/envoyproxy/go-control-plane/envoy/service/ext_proc/v3"
@@ -67,8 +68,19 @@ func (s *StreamingServer) handleResponseHeaders(ctx context.Context, fullReq *ex
 
 	// Include any non-system-owned headers from the original response.
 	if respHeaders != nil && respHeaders.ResponseHeaders != nil && respHeaders.ResponseHeaders.GetHeaders() != nil {
-		for _, header := range respHeaders.ResponseHeaders.GetHeaders().GetHeaders() {
+		originalHeaders := respHeaders.ResponseHeaders.GetHeaders().GetHeaders()
+		occurrences := make(map[string]int, len(originalHeaders))
+		for _, header := range originalHeaders {
+			occurrences[strings.ToLower(header.GetKey())]++
+		}
+		for _, header := range originalHeaders {
 			key := header.GetKey()
+			// A set_headers entry replaces every value of its header, so re-setting a repeated
+			// header such as set-cookie would leave only its last value. Those headers are
+			// already on the response, so leave them as they are.
+			if occurrences[strings.ToLower(key)] > 1 || isDataPlaneOwnedHeader(key) {
+				continue
+			}
 			headers = append(headers, &configPb.HeaderValueOption{
 				Header: &configPb.HeaderValue{
 					Key:      key,
@@ -91,4 +103,15 @@ func (s *StreamingServer) handleResponseHeaders(ctx context.Context, fullReq *ex
 	}
 
 	return resp
+}
+
+// isDataPlaneOwnedHeader reports whether the data plane owns a response header. Pseudo-headers
+// such as :status belong to the data plane. x-envoy- headers are Envoy-internal, and Envoy's
+// default header mutation rules reject ext_proc attempts to modify them. content-length and
+// transfer-encoding are framing headers that describe the response body as the data plane
+// forwards it. None of these should be copied back into set_headers.
+func isDataPlaneOwnedHeader(key string) bool {
+	key = strings.ToLower(key)
+	return strings.HasPrefix(key, ":") || strings.HasPrefix(key, "x-envoy-") ||
+		key == "content-length" || key == "transfer-encoding"
 }

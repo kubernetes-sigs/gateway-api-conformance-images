@@ -116,3 +116,57 @@ func TestHandleResponseHeaders_ForwardsOriginalHeaders(t *testing.T) {
 	assert.Equal(t, "x-custom-header", setHeaders[2].GetHeader().GetKey())
 	assert.Equal(t, "custom-value", string(setHeaders[2].GetHeader().GetRawValue()))
 }
+
+func TestHandleResponseHeaders_DoesNotRewriteRepeatedOrDataPlaneHeaders(t *testing.T) {
+	server := &StreamingServer{}
+
+	originalHeaders := &extProcPb.ProcessingRequest_ResponseHeaders{
+		ResponseHeaders: &extProcPb.HttpHeaders{
+			Headers: &envoyCorev3.HeaderMap{
+				Headers: []*envoyCorev3.HeaderValue{
+					{Key: ":status", RawValue: []byte("200")},
+					{Key: "Content-Length", RawValue: []byte("42")},
+					{Key: "Transfer-Encoding", RawValue: []byte("chunked")},
+					{Key: "X-Envoy-Upstream-Service-Time", RawValue: []byte("3")},
+					{Key: "Set-Cookie", RawValue: []byte("a=1")},
+					{Key: "x-custom-header", RawValue: []byte("custom-value")},
+					{Key: "set-cookie", RawValue: []byte("b=2")},
+				},
+			},
+		},
+	}
+
+	resp := server.handleResponseHeaders(context.Background(), nil, originalHeaders)
+
+	// set_headers replaces every value of a header, so re-setting set-cookie would keep only b=2.
+	setHeaders := resp.GetResponseHeaders().GetResponse().GetHeaderMutation().GetSetHeaders()
+	gotKeys := make([]string, 0, len(setHeaders))
+	for _, h := range setHeaders {
+		gotKeys = append(gotKeys, h.GetHeader().GetKey())
+	}
+	assert.Equal(t, []string{metadata.ConformanceTestResultHeader, "x-went-into-resp-headers", "x-custom-header"}, gotKeys)
+	assert.Equal(t, "custom-value", string(setHeaders[2].GetHeader().GetRawValue()))
+}
+
+func TestIsDataPlaneOwnedHeader(t *testing.T) {
+	tests := []struct {
+		key  string
+		want bool
+	}{
+		{key: ":status", want: true},
+		{key: "x-envoy-upstream-service-time", want: true},
+		{key: "X-Envoy-Foo", want: true},
+		{key: "content-length", want: true},
+		{key: "Content-Length", want: true},
+		{key: "transfer-encoding", want: true},
+		{key: "Transfer-Encoding", want: true},
+		{key: "content-type", want: false},
+		{key: "x-custom-header", want: false},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.key, func(t *testing.T) {
+			assert.Equal(t, tt.want, isDataPlaneOwnedHeader(tt.key))
+		})
+	}
+}
