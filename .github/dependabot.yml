@@ -8,8 +8,7 @@ updates:
     schedule:
       interval: "weekly"
     labels:
-      - go
-      - dependencies
+      - area/dependency
       - ok-to-test
       - release-note-none
 
@@ -18,8 +17,7 @@ updates:
     schedule:
       interval: "weekly"
     labels:
-      - docker
-      - dependencies
+      - area/dependency
       - ok-to-test
       - release-note-none
     ignore:
@@ -33,7 +31,7 @@ updates:
     schedule:
       interval: "weekly"
     labels:
-      - "dependencies"
+      - "area/dependency"
       - "release-note-none"
       - "ok-to-test"
 
